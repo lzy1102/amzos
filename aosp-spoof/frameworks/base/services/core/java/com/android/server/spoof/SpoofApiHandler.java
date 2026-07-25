@@ -111,6 +111,28 @@ public final class SpoofApiHandler implements HttpHandler {
                 } else {
                     sendJson(exchange, 405, errJson("method_not_allowed", path));
                 }
+            } else if ("/api/slots".equals(path) && "GET".equals(method)) {
+                handleListSlots(exchange);
+            } else if ("/api/slots/save".equals(path) && "POST".equals(method)) {
+                handleSaveSlot(exchange);
+            } else if ("/api/slots/switch".equals(path) && "POST".equals(method)) {
+                handleSwitchSlot(exchange);
+            } else if ("/api/slots/delete".equals(path) && "POST".equals(method)) {
+                handleDeleteSlot(exchange);
+            } else if ("/api/keystore".equals(path) && "GET".equals(method)) {
+                handleGetKeystoreStatus(exchange);
+            } else if ("/api/keystore".equals(path) && "POST".equals(method)) {
+                handleSetKeystoreStatus(exchange);
+            } else if ("/api/sensor".equals(path)) {
+                if ("GET".equals(method)) {
+                    handleGetSensor(exchange);
+                } else if ("POST".equals(method)) {
+                    handleSetSensor(exchange);
+                } else {
+                    sendJson(exchange, 405, errJson("method_not_allowed", path));
+                }
+            } else if ("/api/device".equals(path) && "GET".equals(method)) {
+                handleGetDeviceInfo(exchange);
             } else {
                 sendJson(exchange, 404, errJson("not_found", path));
             }
@@ -325,6 +347,206 @@ public final class SpoofApiHandler implements HttpHandler {
         }
         JSONObject resp = new JSONObject();
         resp.put("ok", true);
+        sendJson(exchange, 200, resp.toString());
+    }
+
+    // ============ 身份槽位 / KeyStore / 传感器 / 设备信息 ============
+
+    /** GET /api/slots：列出所有身份槽位 */
+    private void handleListSlots(HttpExchange exchange) throws IOException {
+        List<String> slots = mService.listSlots();
+        JSONObject resp = new JSONObject();
+        resp.put("count", slots.size());
+        resp.put("slots", new JSONArray(slots));
+        sendJson(exchange, 200, resp.toString());
+    }
+
+    /**
+     * POST /api/slots/save：保存当前身份为槽位
+     * body: {"slotName":"amazon_john","packages":["com.amazon.mShop.android.shopping"]}
+     */
+    private void handleSaveSlot(HttpExchange exchange) throws IOException {
+        JSONObject req = new JSONObject(readBody(exchange));
+        String slotName = req.optString("slotName", null);
+        if (slotName == null || slotName.isEmpty()) {
+            sendJson(exchange, 400, errJson("bad_request", "slotName required"));
+            return;
+        }
+        JSONArray pkgsArr = req.optJSONArray("packages");
+        List<String> pkgs = new ArrayList<>();
+        if (pkgsArr != null) {
+            for (int i = 0; i < pkgsArr.length(); i++) {
+                String p = pkgsArr.optString(i);
+                if (p != null && !p.isEmpty()) pkgs.add(p);
+            }
+        }
+        boolean ok = mService.saveSlot(slotName, pkgs);
+        JSONObject resp = new JSONObject();
+        resp.put("ok", ok);
+        resp.put("slotName", slotName);
+        resp.put("packages", pkgs.size());
+        sendJson(exchange, ok ? 200 : 500, resp.toString());
+    }
+
+    /** POST /api/slots/switch：切换到指定槽位（免重启，App 数据一起切换） */
+    private void handleSwitchSlot(HttpExchange exchange) throws IOException {
+        JSONObject req = new JSONObject(readBody(exchange));
+        String slotName = req.optString("slotName", null);
+        if (slotName == null || slotName.isEmpty()) {
+            sendJson(exchange, 400, errJson("bad_request", "slotName required"));
+            return;
+        }
+        boolean ok = mService.switchSlot(slotName);
+        JSONObject resp = new JSONObject();
+        resp.put("ok", ok);
+        resp.put("slotName", slotName);
+        sendJson(exchange, ok ? 200 : 500, resp.toString());
+    }
+
+    /** POST /api/slots/delete：删除槽位 */
+    private void handleDeleteSlot(HttpExchange exchange) throws IOException {
+        JSONObject req = new JSONObject(readBody(exchange));
+        String slotName = req.optString("slotName", null);
+        if (slotName == null || slotName.isEmpty()) {
+            sendJson(exchange, 400, errJson("bad_request", "slotName required"));
+            return;
+        }
+        boolean ok = mService.deleteSlot(slotName);
+        JSONObject resp = new JSONObject();
+        resp.put("ok", ok);
+        resp.put("slotName", slotName);
+        sendJson(exchange, ok ? 200 : 500, resp.toString());
+    }
+
+    /**
+     * GET /api/keystore：查询 KeyStore dump/拦截状态
+     * 返回: {"dumpEnabled":true,"interceptEnabled":true,"dumpedKeys":5}
+     */
+    private void handleGetKeystoreStatus(HttpExchange exchange) throws IOException {
+        JSONObject resp = new JSONObject();
+        resp.put("dumpEnabled", "1".equals(SystemProperties.get("persist.spoof.km_dump_keys", "0")));
+        resp.put("interceptEnabled", "1".equals(SystemProperties.get("persist.spoof.km_intercept_keys", "0")));
+        resp.put("attestOverride", "1".equals(SystemProperties.get("persist.spoof.km_attest_override", "0")));
+        // 统计已 dump 的密钥数
+        java.io.File ksDir = new java.io.File("/persist/spoof/keystore");
+        int dumpedKeys = 0;
+        if (ksDir.exists()) {
+            java.io.File[] subs = ksDir.listFiles();
+            if (subs != null) {
+                for (java.io.File sub : subs) {
+                    if (sub.isDirectory()) {
+                        java.io.File[] files = sub.listFiles((d, name) -> name.endsWith(".key"));
+                        if (files != null) dumpedKeys += files.length;
+                    }
+                }
+            }
+        }
+        resp.put("dumpedKeys", dumpedKeys);
+        sendJson(exchange, 200, resp.toString());
+    }
+
+    /**
+     * POST /api/keystore：控制 KeyStore dump/拦截开关
+     * body: {"dump":true,"intercept":true,"attestOverride":true}
+     * 任一字段可省略，仅设置提供的字段
+     */
+    private void handleSetKeystoreStatus(HttpExchange exchange) throws IOException {
+        JSONObject req = new JSONObject(readBody(exchange));
+        StringBuilder changes = new StringBuilder();
+        if (req.has("dump")) {
+            SystemProperties.set("persist.spoof.km_dump_keys", req.optBoolean("dump") ? "1" : "0");
+            changes.append("dump=").append(req.optBoolean("dump")).append(",");
+        }
+        if (req.has("intercept")) {
+            SystemProperties.set("persist.spoof.km_intercept_keys", req.optBoolean("intercept") ? "1" : "0");
+            changes.append("intercept=").append(req.optBoolean("intercept")).append(",");
+        }
+        if (req.has("attestOverride")) {
+            SystemProperties.set("persist.spoof.km_attest_override", req.optBoolean("attestOverride") ? "1" : "0");
+            changes.append("attestOverride=").append(req.optBoolean("attestOverride")).append(",");
+        }
+        JSONObject resp = new JSONObject();
+        resp.put("ok", true);
+        resp.put("changes", changes.length() > 0 ? changes.substring(0, changes.length() - 1) : "none");
+        resp.put("note", "keymaster HAL dump changes need reboot to take effect");
+        sendJson(exchange, 200, resp.toString());
+    }
+
+    /**
+     * GET /api/sensor：查询传感器模拟状态
+     * 返回: {"enabled":true,"mode":"WALKING","availableModes":["STILL","HANDHELD","WALKING","TILTING","POCKET"]}
+     */
+    private void handleGetSensor(HttpExchange exchange) throws IOException {
+        JSONObject resp = new JSONObject();
+        String enabled = SystemProperties.get("persist.spoof.sensor_enabled", "0");
+        String mode = SystemProperties.get("persist.spoof.sensor_mode", "STILL");
+        resp.put("enabled", "1".equals(enabled));
+        resp.put("mode", mode);
+        resp.put("availableModes", new JSONArray()
+                .put("STILL").put("HANDHELD").put("WALKING").put("TILTING").put("POCKET"));
+        sendJson(exchange, 200, resp.toString());
+    }
+
+    /**
+     * POST /api/sensor：控制传感器模拟
+     * body: {"enabled":true,"mode":"WALKING"}
+     */
+    private void handleSetSensor(HttpExchange exchange) throws IOException {
+        JSONObject req = new JSONObject(readBody(exchange));
+        if (req.has("enabled")) {
+            SystemProperties.set("persist.spoof.sensor_enabled", req.optBoolean("enabled") ? "1" : "0");
+        }
+        if (req.has("mode")) {
+            String mode = req.optString("mode");
+            // 白名单校验
+            if ("STILL".equals(mode) || "HANDHELD".equals(mode) || "WALKING".equals(mode)
+                    || "TILTING".equals(mode) || "POCKET".equals(mode)) {
+                SystemProperties.set("persist.spoof.sensor_mode", mode);
+            } else {
+                sendJson(exchange, 400, errJson("bad_request", "invalid mode: " + mode));
+                return;
+            }
+        }
+        JSONObject resp = new JSONObject();
+        resp.put("ok", true);
+        sendJson(exchange, 200, resp.toString());
+    }
+
+    /**
+     * GET /api/device：返回设备识别信息（PC 端批量管理时用于识别具体设备）
+     * 返回: {"serial":"PQ3000XX","model":"Pixel 7","profileName":"pixel_7","ip":"192.168.1.100","port":8765}
+     */
+    private void handleGetDeviceInfo(HttpExchange exchange) throws IOException {
+        JSONObject resp = new JSONObject();
+        // 优先返回改机后的值（PC 端看到的是环境身份）
+        SpoofConfig cfg = mService.getConfig();
+        String model = cfg.overrides.get("ro.product.model");
+        if (model == null) model = SystemProperties.get("ro.product.model", "unknown");
+        String serial = cfg.overrides.get("ro.serialno");
+        if (serial == null) serial = SystemProperties.get("ro.serialno", "unknown");
+        resp.put("serial", serial);
+        resp.put("model", model);
+        resp.put("profileName", cfg.profileName != null ? cfg.profileName : "unknown");
+        resp.put("appliedAt", cfg.appliedAt);
+        resp.put("port", PORT);
+        // IP 地址（取 wlan0）
+        try {
+            java.net.NetworkInterface nif = java.net.NetworkInterface.getByName("wlan0");
+            if (nif != null) {
+                java.util.Enumeration<java.net.InetAddress> addrs = nif.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    java.net.InetAddress addr = addrs.nextElement();
+                    if (addr instanceof java.net.Inet4Address) {
+                        resp.put("ip", addr.getHostAddress());
+                        break;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        // KeyStore 状态摘要
+        resp.put("keystoreDumped", "1".equals(SystemProperties.get("persist.spoof.km_dump_keys", "0")));
+        resp.put("keystoreIntercepted", "1".equals(SystemProperties.get("persist.spoof.km_intercept_keys", "0")));
         sendJson(exchange, 200, resp.toString());
     }
 

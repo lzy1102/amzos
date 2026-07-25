@@ -393,12 +393,13 @@ adb shell cmd spoof status                 # 服务状态
 - 生产环境务必设置：`adb shell setprop persist.spoof.api_key <强随机字符串>` 后重启。
 - 除 `/api/health` 外，所有接口需要 `X-API-Key: <key>` 请求头。
 
-### 7.2 端点列表
+### 7.2 端点列表（16 个）
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |------|------|------|------|
 | GET | `/api/health` | ❌ | 探活，附带当前 profile 名 |
-| GET | `/api/profile` | ✅ | 返回当前改机配置（overrides / realSnapshot / 时间戳） |
+| GET | `/api/device` | ✅ | 设备识别信息（serial/model/ip/port，PC 端批量识别用） |
+| GET | `/api/profile` | ✅ | 返回当前改机配置（overrides / 时间戳） |
 | POST | `/api/spoof` | ✅ | 应用配置（按 profileId 或直接 overrides） |
 | POST | `/api/random` | ✅ | 仅随机生成不应用（可选 body `{"profile":"pixel_7"}`） |
 | POST | `/api/reset` | ✅ | 清空所有覆盖并还原真实值 |
@@ -407,6 +408,14 @@ adb shell cmd spoof status                 # 服务状态
 | GET | `/api/apps` | ✅ | 列出已安装第三方 App（package + label + sourceDir） |
 | GET | `/api/locale` | ✅ | 返回当前时区与语言 |
 | POST | `/api/locale` | ✅ | 设置时区/语言（持久化到 persist.sys.*） |
+| GET | `/api/slots` | ✅ | 列出所有身份槽位 |
+| POST | `/api/slots/save` | ✅ | 保存槽位（`{"slotName":"amazon_john","packages":[...]}`） |
+| POST | `/api/slots/switch` | ✅ | 切换槽位（免重启，App 数据一起切换） |
+| POST | `/api/slots/delete` | ✅ | 删除槽位 |
+| GET | `/api/keystore` | ✅ | 查询 KeyStore dump/拦截状态（含已 dump 密钥数） |
+| POST | `/api/keystore` | ✅ | 控制 KeyStore 开关（dump/intercept/attestOverride） |
+| GET | `/api/sensor` | ✅ | 查询传感器模拟状态（enabled / mode） |
+| POST | `/api/sensor` | ✅ | 控制传感器（`{"enabled":true,"mode":"WALKING"}`） |
 
 ### 7.3 常用示例
 
