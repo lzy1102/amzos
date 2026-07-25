@@ -48,4 +48,14 @@ interface ISpoofManager {
 
     // 获取某 key 的真实值（未改机前）
     String getRealValue(String key);
+
+    // ============ 身份槽位（同设备多身份秒切）============
+    // 保存当前身份（改机配置 + 指定 App 数据）为一个槽位
+    boolean saveSlot(String slotName, in List<String> pkgs);
+    // 切换到指定槽位：应用 identity + 还原 App 数据 + force-stop（免重启）
+    boolean switchSlot(String slotName);
+    // 列出所有已保存的槽位名
+    List<String> listSlots();
+    // 删除指定槽位
+    boolean deleteSlot(String slotName);
 }

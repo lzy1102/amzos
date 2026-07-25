@@ -199,8 +199,14 @@ ulimit -n 4096
 | `patches/17_SensorManager.md` | `frameworks/base/core/java/android/hardware/SystemSensorManager.java` |
 | `patches/18_SensorHAL.md` | 新增 `hardware/libhardware/modules/sensors/` + `device.mk` |
 | `patches/19_SurfaceFlinger_FLAG_SECURE.md` | `frameworks/native/services/surfaceflinger/SurfaceFlinger.cpp` 等 3 个文件 |
+| `patches/20_NativePropHook.md` | `bionic/libc/system_properties/prop_spoof.cpp`（新增）+ `system_properties.cpp` + `Android.bp` |
+| `patches/21_KeymasterHAL.md` | `hardware/interfaces/keymaster/4.1/default/KeymasterDevice.cpp`（Play Integrity BASIC） |
+| `patches/22_AccountMigration.md` | 新增 `AccountExtractor.java` + `AutoLoginHelper.java`，备份格式 v2 |
+| `patches/23_IdentitySlot.md` | 新增 `IdentitySlot.java` + AIDL 扩展 4 接口 + cmd spoof 4 子命令 |
 
-> 补丁应用顺序建议：01 → 02 → 03 → 10 → 04 → 05 → 06 → 07 → 08 → 09 → 11 → 12 → 13 → 14 → 15 → 16 → 17 → 18 → 19
+> 补丁应用顺序建议：01 → 02 → 03 → 10 → 04 → 05 → 06 → 07 → 08 → 09 → 11 → 12 → 13 → 14 → 15 → 16 → 17 → 18 → 19 → **20** → 21 → 22 → 23
+>
+> Patch 20（native 属性 hook）建议紧跟 19 之后，是"免重启改机"的核心，影响后续所有 ro.* 生效时序。
 
 ---
 
@@ -363,6 +369,10 @@ adb shell cmd spoof reset                  # 重置为真实参数
 adb shell cmd spoof list-profiles          # 列出机型指纹
 adb shell cmd spoof backup -o <path> -p <pkg1,pkg2>   # 备份
 adb shell cmd spoof restore <path>         # 还原
+adb shell cmd spoof save-slot <name> [-p pkg1,pkg2]  # 保存身份槽位
+adb shell cmd spoof switch-slot <name>     # 切换身份槽位（免重启免重登）
+adb shell cmd spoof list-slots             # 列出已保存槽位
+adb shell cmd spoof delete-slot <name>     # 删除槽位
 adb shell cmd spoof status                 # 服务状态
 ```
 
@@ -506,6 +516,9 @@ adb logcat -s SpoofManagerService
 | 编译报错找不到 SpoofManager | AIDL 未注册 | 按 `patches/03_frameworks_base_Android.bp.md` 检查 AIDL 编译注册 |
 | HTTP API 8765 不可达 | 启动失败或 SELinux 拒绝 tcp_socket | `adb logcat -s SpoofApiHandler SpoofHttpServer` 查异常；确认 `spoof_server.te` 已 allow `tcp_socket { create bind listen accept read write }` |
 | HTTP API 返回 401 | `persist.spoof.api_key` 已设置但请求未带 key | 加 `-H "X-API-Key: <key>"`；或 `adb shell setprop persist.spoof.api_key ""` 清空（仅调试） |
+| 改机后 ro.* 不生效需重启 | 未应用 Patch 20（native 属性 hook） | 应用 [patches/20_NativePropHook.md](patches/20_NativePropHook.md) 后 ro.* 运行时即时生效 |
+| 还原后 App 账号掉线 | 跨设备 KeyStore 硬件绑定 | 同设备切回原身份用 `switch-slot`；跨设备见 [patches/22_AccountMigration.md](patches/22_AccountMigration.md) 自动填充 email |
+| switch-slot 后 App 仍读旧值 | App 进程未重启，Build 静态字段未刷新 | switch-slot 内部已 force-stop，若仍异常手动 `am force-stop <pkg>` 后重开 |
 
 ---
 

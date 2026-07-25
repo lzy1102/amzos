@@ -52,6 +52,14 @@ final class SpoofShellCommand extends ShellCommand {
                     return cmdBackup(pw);
                 case "restore":
                     return cmdRestore(pw);
+                case "save-slot":
+                    return cmdSaveSlot(pw);
+                case "switch-slot":
+                    return cmdSwitchSlot(pw);
+                case "list-slots":
+                    return cmdListSlots(pw);
+                case "delete-slot":
+                    return cmdDeleteSlot(pw);
                 case "status":
                     return cmdStatus(pw);
                 default:
@@ -85,6 +93,14 @@ final class SpoofShellCommand extends ShellCommand {
         pw.println("    Backup spoof config + selected app data to a .spoofpkg file.");
         pw.println("  restore <path>");
         pw.println("    Restore config and app data from a .spoofpkg file.");
+        pw.println("  save-slot <name> [-p pkg1,pkg2,...]");
+        pw.println("    Save current identity (config + app data) as a named slot.");
+        pw.println("  switch-slot <name>");
+        pw.println("    Switch to a saved identity slot (no reboot, no re-login).");
+        pw.println("  list-slots");
+        pw.println("    List all saved identity slots.");
+        pw.println("  delete-slot <name>");
+        pw.println("    Delete a saved identity slot.");
         pw.println("  status");
         pw.println("    Show spoof service status (profile, override count, applied time).");
     }
@@ -191,6 +207,51 @@ final class SpoofShellCommand extends ShellCommand {
         String path = getNextArgRequired();
         boolean ok = mService.restore(path);
         pw.println(ok ? "Restore ok" : "Restore failed");
+        return ok ? 0 : 1;
+    }
+
+    private int cmdSaveSlot(PrintWriter pw) {
+        String slotName = getNextArgRequired();
+        List<String> pkgs = new ArrayList<>();
+        String opt;
+        while ((opt = getNextOption()) != null) {
+            if ("-p".equals(opt)) {
+                String plist = getNextArgRequired();
+                for (String p : plist.split(",")) {
+                    String t = p.trim();
+                    if (!t.isEmpty()) pkgs.add(t);
+                }
+            }
+        }
+        boolean ok = mService.saveSlot(slotName, pkgs);
+        pw.println(ok ? "Slot saved: " + slotName + " (" + pkgs.size() + " packages)"
+                : "Save slot failed: " + slotName);
+        return ok ? 0 : 1;
+    }
+
+    private int cmdSwitchSlot(PrintWriter pw) {
+        String slotName = getNextArgRequired();
+        boolean ok = mService.switchSlot(slotName);
+        pw.println(ok ? "Switched to slot: " + slotName
+                : "Switch slot failed: " + slotName);
+        return ok ? 0 : 1;
+    }
+
+    private int cmdListSlots(PrintWriter pw) {
+        List<String> slots = mService.listSlots();
+        if (slots.isEmpty()) {
+            pw.println("(no slots saved)");
+        } else {
+            pw.println("Saved slots (" + slots.size() + "):");
+            for (String s : slots) pw.println("  " + s);
+        }
+        return 0;
+    }
+
+    private int cmdDeleteSlot(PrintWriter pw) {
+        String slotName = getNextArgRequired();
+        boolean ok = mService.deleteSlot(slotName);
+        pw.println(ok ? "Slot deleted: " + slotName : "Delete slot failed: " + slotName);
         return ok ? 0 : 1;
     }
 

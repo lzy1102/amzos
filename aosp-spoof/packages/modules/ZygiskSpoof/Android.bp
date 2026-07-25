@@ -1,0 +1,39 @@
+// Copyright (C) 2026 The Android Open Source Project
+//
+// Zygisk 改机辅助模块：KeyStore 明文 dump。
+// 在目标 App 进程内通过 Zygisk preAppSpecialize hook 进入，遍历 KeyStore
+// alias 取出 SecretKey/PrivateKey，用于离线解密 App 数据库中的加密 token。
+//
+// 目标 AOSP 路径: packages/modules/ZygiskSpoof/Android.bp
+//
+// 依赖：
+// - Magisk Zygisk 框架（zygisk.hpp 来自 Magisk 源码 vendor/zygisk）
+// - 编译时需将 zygisk.hpp 拷贝到本目录或 include 路径
+// - 不可作为系统模块静态依赖，需用 mm/soong 单独编译后塞入 Magisk 模块 zip
+//
+// 警告：本模块违背无痕原则（在 App 进程内读密钥、写明文到 /data/local/tmp），
+// 仅作为可选模块用于离线 token 解密场景，不应作为改机系统默认组件。
+
+cc_library_shared {
+    name: "libzygisks_poof",
+    srcs: [
+        "module.cpp",
+        "KeyStoreDumper.cpp",
+    ],
+    shared_libs: [
+        "liblog",
+        "libcutils",
+        "libdl",
+        "libandroid",
+        "libnativehelper",
+    ],
+    include_dirs: [
+        "frameworks/base/core/jni/include",   // android/log.h, JNI helper
+        "libnativehelper/include_jni",         // JNI headers
+    ],
+    // 本模块入口由 Zygisk 加载，不需 init.rc 注册
+    relative_install_path: "zygisk",
+    proprietary: true,
+    // 关键：仅编译 64 位（Zygisk 通常需同时编译 32/64，按目标设备配置）
+    compile_multilib: "first",
+}
