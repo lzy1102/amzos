@@ -121,17 +121,19 @@ echo "================================================"
 echo " 文件复制与 SELinux 合并完成！"
 echo "================================================"
 echo ""
-echo "【下一步】需手动应用 10 个补丁（按顺序）："
+echo "【下一步】需手动应用 19 个补丁（按顺序）："
 echo ""
 i=1
 for patch in SystemServer Context frameworks_base_Android.bp Build SystemProperties \
              SettingsProvider PhoneInterfaceManager WifiInfo buildinfo_sh \
-             services_core_Android.bp; do
+             services_core_Android.bp BluetoothAdapter LocationManager TelephonyManager \
+             HardwareFeatures AntiDetect SpoofHttpServer SensorManager SensorHAL \
+             SurfaceFlinger_FLAG_SECURE; do
     echo "  $i. 参考 patches/${i}_${patch}.md"
     i=$((i+1))
 done
 echo ""
-echo "建议应用顺序：01 → 02 → 03 → 10 → 04 → 05 → 06 → 07 → 08 → 09"
+echo "建议应用顺序：01 → 02 → 03 → 10 → 04 → 05 → 06 → 07 → 08 → 09 → 11 → 12 → 13 → 14 → 15 → 16 → 17 → 18 → 19"
 echo ""
 echo "应用补丁前建议先做前置检查："
 echo "  find $AOSP_ROOT/build -name '*buildinfo*' -o -name '*.sh' | grep -i buildinfo"

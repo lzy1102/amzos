@@ -1,0 +1,34 @@
+# Copyright (C) 2026 The Android Open Source Project
+#
+# 传感器 HAL 虚拟化 SELinux 策略。
+# 目标 AOSP 路径: system/sepolicy/private/spoof_sensor.te
+#
+# 说明：sensors.spoof HAL 作为系统默认传感器 HAL 加载，运行在独立域 spoof_sensor。
+# 该域需读取 persist.spoof.* 属性判断开关、访问 /dev/input 透传真实数据、
+# 并与 system_server（含 sensorservice）通过 binder 通信。
+# 类型 persist_spoof_prop 已由 spoof_property.te 声明，无需重复定义。
+
+# 1. 定义 spoof_sensor 域（HAL 进程域）
+type spoof_sensor, domain, mlstrustedsubject;
+type spoof_sensor_exec, file_type, exec_type, system_file_type;
+init_daemon_domain(spoof_sensor)
+# 若以 HAL server 方式运行，可改用：hal_server_domain(spoof_sensor, hal_sensors)
+
+# 2. 允许 spoof_sensor 读写 persist.spoof.* 属性（开关与参数）
+set_prop(spoof_sensor, persist_spoof_prop)
+get_prop(spoof_sensor, persist_spoof_prop)
+
+# 3. 允许访问 /dev/input 设备节点（透传真实传感器数据时读取）
+allow spoof_sensor input_device:chr_file rw_file_perms;
+allow spoof_sensor input_device:dir r_dir_perms;
+
+# 4. 允许与 system_server（含 sensorservice）通过 binder 通信
+binder_call(spoof_sensor, system_server)
+binder_call(system_server, spoof_sensor)
+# HAL 进程向 system_server 注册 / 调用 hwbinder 接口
+hwbinder_use(spoof_sensor)
+
+# 5. 允许 spoof_sensor 基本进程能力与日志输出
+allow spoof_sensor self:process { fork signal_perms };
+allow spoof_sensor self:capability { setuid setgid };
+allow spoof_sensor kmsg_device:chr_file w_file_perms;

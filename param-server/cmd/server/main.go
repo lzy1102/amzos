@@ -56,6 +56,23 @@ func main() {
 	// 创建生成器
 	gen := generator.New(profiles, countries, s)
 
+	// 从 SQLite 灌回之前采集 App 上传过的 profile，避免重启后丢失
+	if uploaded, err := s.ListUploadedProfiles(); err != nil {
+		log.Printf("warning: list uploaded profiles failed: %v", err)
+	} else {
+		for _, blob := range uploaded {
+			var p model.Profile
+			if err := json.Unmarshal([]byte(blob), &p); err != nil {
+				log.Printf("warning: unmarshal uploaded profile failed: %v", err)
+				continue
+			}
+			gen.AddProfile(p)
+		}
+		if len(uploaded) > 0 {
+			log.Printf("restored %d uploaded profiles from SQLite", len(uploaded))
+		}
+	}
+
 	// 启动 HTTP 服务
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()

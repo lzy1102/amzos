@@ -190,6 +190,17 @@ ulimit -n 4096
 | `patches/08_WifiInfo.md` | `frameworks/opt/net/wifi/service/java/com/android/server/wifi/WifiInfo.java` |
 | `patches/09_buildinfo_sh.md` | `build/make/tools/buildinfo.sh` |
 | `patches/10_services_core_Android.bp.md` | `frameworks/base/services/core/jni/Android.bp` + `frameworks/base/services/core/Android.bp` |
+| `patches/11_BluetoothAdapter.md` | `frameworks/base/core/java/android/bluetooth/BluetoothAdapter.java` |
+| `patches/12_LocationManager.md` | `frameworks/base/services/core/java/com/android/server/location/LocationManagerService.java` |
+| `patches/13_TelephonyManager.md` | `frameworks/base/telephony/java/android/telephony/TelephonyManager.java` |
+| `patches/14_HardwareFeatures.md` | `frameworks/base/core/java/android/os/BatteryManager.java` 等 4 个文件 |
+| `patches/15_AntiDetect.md` | `frameworks/base/services/core/java/com/android/server/providers/SettingsProvider.java` 等 |
+| `patches/16_SpoofHttpServer.md` | `frameworks/base/services/core/java/com/android/server/spoof/SpoofManagerService.java` |
+| `patches/17_SensorManager.md` | `frameworks/base/core/java/android/hardware/SystemSensorManager.java` |
+| `patches/18_SensorHAL.md` | 新增 `hardware/libhardware/modules/sensors/` + `device.mk` |
+| `patches/19_SurfaceFlinger_FLAG_SECURE.md` | `frameworks/native/services/surfaceflinger/SurfaceFlinger.cpp` 等 3 个文件 |
+
+> 补丁应用顺序建议：01 → 02 → 03 → 10 → 04 → 05 → 06 → 07 → 08 → 09 → 11 → 12 → 13 → 14 → 15 → 16 → 17 → 18 → 19
 
 ---
 
@@ -231,9 +242,9 @@ cat system/sepolicy/public/spoof_property.te >> ~/aosp/system/sepolicy/public/pr
 ```
 
 ### Step 3：按 patches/*.md 修改现有文件
-逐个打开 `patches/` 下的 10 个文档，按其中的「修改前→修改后」代码片段，在 AOSP 源码对应文件中手动应用修改。
+逐个打开 `patches/` 下的 19 个文档（01-19），按其中的「修改前→修改后」代码片段，在 AOSP 源码对应文件中手动应用修改。建议按上方表格末尾的应用顺序执行。
 
-建议顺序：01 → 02 → 03 → 10 → 04 → 05 → 06 → 07 → 08 → 09
+建议顺序：01 → 02 → 03 → 10 → 04 → 05 → 06 → 07 → 08 → 09 → 11 → 12 → 13 → 14 → 15 → 16 → 17 → 18 → 19
 
 ### Step 4：编译
 ```bash
