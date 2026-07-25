@@ -395,13 +395,13 @@ adb shell cmd spoof status                 # 服务状态
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/api/health` | 探活，附当前 profile 名 |
-| GET | `/api/device` | 设备识别（serial/model/ip/port，PC 端批量识别用） |
-| POST | `/api/spoof` | **核心接口**：接收从 param-server 拿到的完整环境信息，一次性应用 |
-| POST | `/api/backup` | 备份当前环境（身份 + App 数据 + KeyStore 密钥） |
-| POST | `/api/restore` | 还原环境到当前设备 |
+| GET | `/ping` | 探活，附当前 profile 名 |
+| GET | `/info` | 设备识别（serial/model/ip/port，PC 端批量识别用） |
+| POST | `/create` | **新建环境**：接收从 param-server 拿到的完整环境信息，一次性应用 |
+| POST | `/backup` | 备份当前环境（身份 + App 数据 + KeyStore 密钥） |
+| POST | `/restore` | 还原环境到当前设备 |
 
-### 7.2 核心接口：POST /api/spoof
+### 7.2 核心接口：POST /create
 
 PC 端管理程序从 param-server 拿到参数后，构造请求体一次性下发：
 
@@ -451,17 +451,17 @@ BODY=$(jq -n \
 
 # 3. 一次性下发到手机（手机端不鉴权）
 curl -X POST -H "Content-Type: application/json" \
-    http://<device-ip>:8765/api/spoof -d "$BODY"
+    http://<device-ip>:8765/create -d "$BODY"
 # → {"ok":true,"action":"apply","overrideCount":75,"keystore":true,"sensor":true,"locale":true}
 
 # 4. 备份环境（登录 App 后执行）
 curl -X POST -H "Content-Type: application/json" \
-    http://<device-ip>:8765/api/backup \
+    http://<device-ip>:8765/backup \
     -d '{"path":"/sdcard/master.spoofpkg","packages":["com.amazon.mShop.android.shopping"]}'
 
 # 5. 还原到其他设备
 curl -X POST -H "Content-Type: application/json" \
-    http://<other-device-ip>:8765/api/restore \
+    http://<other-device-ip>:8765/restore \
     -d '{"path":"/sdcard/master.spoofpkg"}'
 ```
 
@@ -469,16 +469,16 @@ curl -X POST -H "Content-Type: application/json" \
 
 ```bash
 # 探活（PC 端发现设备用）
-curl http://<device-ip>:8765/api/health
+curl http://<device-ip>:8765/ping
 # → {"status":"ok","profile":"pixel_7"}
 
 # 设备识别（批量管理时识别具体设备）
-curl http://<device-ip>:8765/api/device
+curl http://<device-ip>:8765/info
 # → {"serial":"PQ3000XX","model":"Pixel 7","ip":"192.168.1.100","port":8765}
 
 # 重置（清空所有覆盖，恢复真实参数）
 curl -X POST -H "Content-Type: application/json" \
-    http://<device-ip>:8765/api/spoof -d '{"action":"reset"}'
+    http://<device-ip>:8765/create -d '{"action":"reset"}'
 ```
 
 ### 7.5 错误响应
@@ -493,11 +493,11 @@ curl -X POST -H "Content-Type: application/json" \
 
 | HTTP API | 等价 ADB 命令 |
 |----------|--------------|
-| `POST /api/spoof {"overrides":{...}}` | `cmd spoof set <k> <v>` + `cmd spoof apply` |
-| `POST /api/spoof {"action":"reset"}` | `cmd spoof reset` |
-| `POST /api/backup` | `cmd spoof backup -o <path> -p <pkgs>` |
-| `POST /api/restore` | `cmd spoof restore <path>` |
-| `GET /api/device` | `getprop ro.product.model` + `getprop ro.serialno` |
+| `POST /create {"overrides":{...}}` | `cmd spoof set <k> <v>` + `cmd spoof apply` |
+| `POST /create {"action":"reset"}` | `cmd spoof reset` |
+| `POST /backup` | `cmd spoof backup -o <path> -p <pkgs>` |
+| `POST /restore` | `cmd spoof restore <path>` |
+| `GET /info` | `getprop ro.product.model` + `getprop ro.serialno` |
 
 > **何时用 HTTP API**：批量管理多台设备、PC 端集成调度脚本、设备远离 PC 仅靠 WiFi/USB tethering 时。
 > **何时用 ADB**：单台调试、首次刷机后验证、设备未接入局域网、身份槽位等高级功能（`cmd spoof save-slot` / `switch-slot`）。

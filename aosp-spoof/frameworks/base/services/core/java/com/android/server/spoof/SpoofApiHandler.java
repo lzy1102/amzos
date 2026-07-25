@@ -55,7 +55,8 @@ public final class SpoofApiHandler implements HttpHandler {
         try {
             // 0 表示绑定所有网卡，PC 端可通过局域网或 USB tethering 访问
             mServer = HttpServer.create(new InetSocketAddress(PORT), 0);
-            mServer.createContext("/api/", this);
+            // 注册 5 个根路径端点，简单直观：/ping /info /setup /backup /restore
+            mServer.createContext("/", this);
             mServer.setExecutor(null); // 使用默认执行器
             mServer.start();
             Log.i(TAG, "HTTP API server started on port " + PORT);
@@ -81,15 +82,15 @@ public final class SpoofApiHandler implements HttpHandler {
         String path = exchange.getRequestURI().getPath();
         String method = exchange.getRequestMethod();
         try {
-            if ("/api/health".equals(path) && "GET".equals(method)) {
+            if ("/ping".equals(path) && "GET".equals(method)) {
                 handleHealth(exchange);
-            } else if ("/api/device".equals(path) && "GET".equals(method)) {
+            } else if ("/info".equals(path) && "GET".equals(method)) {
                 handleGetDeviceInfo(exchange);
-            } else if ("/api/spoof".equals(path) && "POST".equals(method)) {
-                handleSpoof(exchange);
-            } else if ("/api/backup".equals(path) && "POST".equals(method)) {
+            } else if ("/create".equals(path) && "POST".equals(method)) {
+                handleCreate(exchange);
+            } else if ("/backup".equals(path) && "POST".equals(method)) {
                 handleBackup(exchange);
-            } else if ("/api/restore".equals(path) && "POST".equals(method)) {
+            } else if ("/restore".equals(path) && "POST".equals(method)) {
                 handleRestore(exchange);
             } else {
                 sendJson(exchange, 404, errJson("not_found", path));
@@ -106,7 +107,7 @@ public final class SpoofApiHandler implements HttpHandler {
         }
     }
 
-    // ============ 1. GET /api/health：探活（不鉴权） ============
+    // ============ 1. GET /ping：探活 ============
 
     private void handleHealth(HttpExchange exchange) throws IOException {
         SpoofConfig cfg = mService.getConfig();
@@ -117,7 +118,7 @@ public final class SpoofApiHandler implements HttpHandler {
         sendJson(exchange, 200, resp.toString());
     }
 
-    // ============ 2. GET /api/device：设备识别 ============
+    // ============ 2. GET /info：设备识别 ============
 
     /**
      * 返回设备识别信息，PC 端批量管理时用于识别具体设备。
@@ -153,10 +154,10 @@ public final class SpoofApiHandler implements HttpHandler {
         sendJson(exchange, 200, resp.toString());
     }
 
-    // ============ 3. POST /api/spoof：应用环境信息 ============
+    // ============ 3. POST /create：新建环境 ============
 
     /**
-     * 接收从 param-server 拿到的完整环境信息，一次性应用到手机。
+     * 接收从 param-server 拿到的完整环境信息，一次性应用到手机，新建一个环境。
      *
      * 请求体示例（PC 端管理程序构造）：
      * {
@@ -176,10 +177,10 @@ public final class SpoofApiHandler implements HttpHandler {
      * }
      *
      * action 字段（可选）：
-     *   - "apply"（默认）：应用 overrides
+     *   - "apply"（默认）：应用 overrides，新建环境
      *   - "reset"：清空所有覆盖，恢复真实参数（此时 overrides 等字段忽略）
      */
-    private void handleSpoof(HttpExchange exchange) throws IOException {
+    private void handleCreate(HttpExchange exchange) throws IOException {
         JSONObject req = new JSONObject(readBody(exchange));
         String action = req.optString("action", "apply");
 
@@ -265,7 +266,7 @@ public final class SpoofApiHandler implements HttpHandler {
         sendJson(exchange, 200, resp.toString());
     }
 
-    // ============ 4. POST /api/backup：备份当前环境 ============
+    // ============ 4. POST /backup：备份当前环境 ============
 
     /**
      * 备份当前环境（身份 + App 数据 + KeyStore 密钥）到指定路径。
@@ -299,7 +300,7 @@ public final class SpoofApiHandler implements HttpHandler {
         sendJson(exchange, 200, resp.toString());
     }
 
-    // ============ 5. POST /api/restore：还原环境 ============
+    // ============ 5. POST /restore：还原环境 ============
 
     /**
      * 从备份包还原环境（身份 + App 数据 + KeyStore 密钥）。

@@ -82,23 +82,23 @@ allow system_server unreserved_port_t:tcp_socket name_bind;
 
 ## 验证
 ```bash
-# 健康检查（无需鉴权）
-curl http://<device-ip>:8765/api/health
+# 健康检查（不鉴权，PC 端发现设备用）
+curl http://<device-ip>:8765/ping
 # 预期：{"status":"ok","profile":"pixel_7"}
 
-# 设置密钥（首次部署）
-adb shell setprop persist.spoof.api_key "my-secret-123"
+# 设备识别
+curl http://<device-ip>:8765/info
+# 预期：{"serial":"PQ3000XX","model":"Pixel 7","ip":"192.168.1.100","port":8765}
 
-# 应用 profile
-curl -X POST -H "X-API-Key: my-secret-123" \
-     -H "Content-Type: application/json" \
-     -d '{"profileId":"pixel_7"}' \
-     http://<device-ip>:8765/api/spoof
-# 预期：{"ok":true,"profile":"pixel_7","source":"profile"}
+# 下发环境（从 param-server 拿到参数后一次性下发）
+curl -X POST -H "Content-Type: application/json" \
+     -d '{"overrides":{"ro.product.model":"Pixel 7","persist.spoof.imei":"353938110000012",...}}' \
+     http://<device-ip>:8765/create
+# 预期：{"ok":true,"action":"apply","overrideCount":75,...}
 ```
 
 ## 注意事项
-- 端口 8765 默认对所有网卡开放，PC 端可通过 `device-ip:8765` 访问；公网环境务必设置强密钥或用 iptables 限制来源。
-- 所有 `POST /api/spoof` 等修改类操作最终都调用 `mService.apply(true)`，即同时持久化到 `/persist/spoof/spoof_config.json`，重启后保持生效。
-- `GET /api/health` 不做鉴权，仅用于探活与发现设备，不暴露任何敏感配置。
+- 端口 8765 默认对所有网卡开放，PC 端可通过 `device-ip:8765` 访问；本服务不鉴权，依赖网络层（防火墙/VLAN）隔离公网访问。
+- 所有 `POST /create` 等修改类操作最终都调用 `mService.apply(true)`，即同时持久化到 `/persist/spoof/spoof_config.json`，重启后保持生效。
+- `GET /ping` 仅用于探活与发现设备，不暴露任何敏感配置。
 - 启动失败（端口被占、SELinux 拒绝等）不影响改机主流程，仅记录 `SpoofHttpServer` 与 `SpoofApiHandler` 的 error 日志，可通过 `logcat -s SpoofHttpServer:* SpoofApiHandler:*` 排查。
