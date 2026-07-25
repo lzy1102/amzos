@@ -1,0 +1,56 @@
+# ============================================================================
+# AOSP 改机系统 — 根级 .gitignore
+# ============================================================================
+
+# === 临时文件 ===
+_tmp_*
+*.tmp
+*.bak
+*.log
+
+# === 操作系统 ===
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# === IDE / 编辑器 ===
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# === AOSP 全量源码（本地不跟踪）===
+aosp/
+out/
+*.img
+*.bin
+
+# ============================================================================
+# param-server (Go)
+# ============================================================================
+param-server/param-server
+param-server/param-server.exe
+param-server/*.exe
+param-server/data/issued.db
+param-server/data/issued.db-*
+param-server/data/*.db
+param-server/data/*.db-*
+
+# ============================================================================
+# collector-app (Android)
+# ============================================================================
+collector-app/.gradle/
+collector-app/build/
+collector-app/app/build/
+collector-app/app/release/
+collector-app/app/debug/
+collector-app/local.properties
+collector-app/*.iml
+collector-app/.cxx/
+
+# ============================================================================
+# 文档目录中的临时分析脚本
+# ============================================================================
+.trae/documents/_tmp_*
+.trae/documents/*.tmp

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 字符串资源。目标 AOSP 路径: packages/apps/SpoofManager/res/values/strings.xml -->
+<resources>
+    <string name="app_name">改机管理</string>
+
+    <!-- 状态卡片 -->
+    <string name="status_profile">当前机型：%1$s</string>
+    <string name="status_profile_manual">当前机型：手动配置</string>
+    <string name="status_overrides">覆盖项数：%1$d</string>
+    <string name="status_applied">上次应用：%1$s</string>
+    <string name="status_applied_never">上次应用：未应用</string>
+
+    <!-- 参数行 -->
+    <string name="real_value">真实：%1$s</string>
+    <string name="hint_spoof_value">改机值（留空用真实值）</string>
+
+    <!-- 操作按钮 -->
+    <string name="btn_apply">应用</string>
+    <string name="btn_random">随机</string>
+    <string name="btn_backup">备份</string>
+    <string name="btn_restore">还原</string>
+    <string name="btn_reset">重置</string>
+
+    <!-- 菜单 -->
+    <string name="menu_status">服务状态</string>
+    <string name="menu_profiles">机型列表</string>
+    <string name="menu_about">关于</string>
+
+    <!-- 对话框 -->
+    <string name="title_select_profile">选择机型指纹</string>
+    <string name="title_backup">备份环境</string>
+    <string name="title_restore">还原环境</string>
+    <string name="title_reset_confirm">确认重置</string>
+    <string name="title_apply_confirm">确认应用</string>
+
+    <string name="msg_reset_confirm">将清空所有改机覆盖并恢复真实设备参数，确定？</string>
+    <string name="msg_apply_confirm">将应用当前编辑的参数并持久化，部分 ro.* 属性需重启完全生效。继续？</string>
+    <string name="msg_service_unavailable">改机服务未运行，请检查系统是否正常启动</string>
+    <string name="msg_applied">已应用，部分属性需重启完全生效</string>
+    <string name="msg_random_generated">已生成 %1$s 指纹，点击「应用」生效</string>
+    <string name="msg_random_failed">随机生成失败</string>
+    <string name="msg_backup_ok">备份成功：%1$s（%2$d 字节，%3$d 个应用）</string>
+    <string name="msg_backup_failed">备份失败</string>
+    <string name="msg_restore_ok">还原成功</string>
+    <string name="msg_restore_failed">还原失败</string>
+    <string name="msg_reset_done">已恢复真实参数</string>
+    <string name="msg_no_packages">请至少选择一个应用</string>
+    <string name="msg_no_path">请输入输出路径</string>
+
+    <!-- 备份对话框 -->
+    <string name="hint_output_path">输出路径</string>
+    <string name="default_backup_path">/sdcard/spoof_backup_%1$d.spoofpkg</string>
+    <string name="hint_restore_path">.spoofpkg 文件路径</string>
+    <string name="default_restore_path">/sdcard/spoof_backup.spoofpkg</string>
+    <string name="loading">处理中…</string>
+
+    <!-- 分组标题 -->
+    <string name="group_build">Build 属性</string>
+    <string name="group_buildinfo">构建信息</string>
+    <string name="group_hardware">硬件</string>
+    <string name="group_serial">序列号</string>
+    <string name="group_screen">屏幕</string>
+    <string name="group_identifier">动态标识</string>
+</resources>

@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">设备采集</string>
+    <string name="app_title">设备参数采集</string>
+    <string name="app_subtitle">读取真机指纹并上传到 param-server</string>
+
+    <string name="section_server">服务器配置</string>
+    <string name="hint_server">服务器地址（如 http://192.168.5.10:8000）</string>
+    <string name="hint_apikey">API Key</string>
+
+    <string name="btn_save_config">保存</string>
+    <string name="btn_ping">测试连接</string>
+
+    <string name="section_actions">采集操作</string>
+    <string name="btn_collect">采集设备信息</string>
+    <string name="btn_export">导出 JSON</string>
+    <string name="btn_upload">上传到服务器</string>
+
+    <string name="section_log">执行日志</string>
+</resources>

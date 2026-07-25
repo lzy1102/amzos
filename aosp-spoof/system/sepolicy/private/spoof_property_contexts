@@ -1,0 +1,9 @@
+# Copyright (C) 2026 The Android Open Source Project
+#
+# spoof 属性的 SELinux 上下文。追加到 system/sepolicy/private/property_contexts。
+# 目标 AOSP 路径: 追加到 system/sepolicy/private/property_contexts
+#
+# 需同时在 system/sepolicy/public/property.te 定义 persist_spoof_prop 类型：
+#   type persist_spoof_prop, property_type;
+
+persist.spoof.       u:object_r:persist_spoof_prop:s0

@@ -1,0 +1,6 @@
+# Copyright (C) 2026 The Android Open Source Project
+#
+# persist_spoof_prop 类型声明。追加到 system/sepolicy/public/property.te 末尾。
+# 目标 AOSP 路径: 追加到 system/sepolicy/public/property.te
+
+type persist_spoof_prop, property_type;

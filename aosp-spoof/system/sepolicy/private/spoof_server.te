@@ -1,0 +1,31 @@
+# Copyright (C) 2026 The Android Open Source Project
+#
+# SpoofManagerService SELinux 策略。
+# 目标 AOSP 路径: system/sepolicy/private/spoof_server.te
+#
+# 说明：SpoofManagerService 运行在 system_server 进程（system_server 域），
+# 因此不需要新建独立域，而是给 system_server 增加对 spoof 持久目录的访问规则。
+# 同时定义 persist_spoof_data_file 类型供 file_contexts 引用。
+
+# 1. 定义 /persist/spoof 目录的文件类型
+type persist_spoof_data_file, file_type, data_file_type, mlstrustedobject;
+
+# 2. 允许 system_server 读写 spoof 持久数据
+allow system_server persist_spoof_data_file:dir create_dir_perms;
+allow system_server persist_spoof_data_file:file create_file_perms;
+
+# 3. 允许 system_server 读取内置 profiles.json（system_file，通常已允许，显式声明保险）
+allow system_server system_file:file r_file_perms;
+
+# 4. 允许 system_server 通过 binder 向外提供 spoof 服务
+# （system_server 默认可 binder call，无需额外规则；shell 域调用 cmd spoof
+#   经由 system_server 的 onShellCommand，shell -> system_server binder 已允许）
+
+# 5. 允许 system_server 执行 tar/restorecon 等用于 App 数据备份还原
+# 通过 execve 工具文件（已在 system_server 域默认允许 exec system_file）
+allow system_server system_file:file execute;
+
+# 6. 允许 system_server 设置 persist.spoof.* 属性
+# persist.spoof 属于 persist_ 前缀，需在 property_contexts 声明类型，
+# 见 spoof_property_contexts。system_server 默认可 set 大部分 persist 属性。
+set_prop(system_server, persist_spoof_prop)

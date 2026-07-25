@@ -1,0 +1,395 @@
+# AOSP 改机系统 — 部署说明
+
+> 本目录 `aosp-spoof/` 按 AOSP 真实路径组织所有新增/修改文件。在 Linux 编译机上 `repo sync` 后，将本目录内容复制到 AOSP 源码树对应位置，按 `patches/` 手动修改现有文件，即可编译刷入真机。
+
+---
+
+## 一、前置条件
+
+| 项 | 要求 |
+|----|------|
+| 编译机 | Linux（推荐 Ubuntu 22.04+），≥64GB RAM，≥500GB 磁盘 |
+| AOSP 版本 | `android-14.0.0_r73`（Android 14 UpsideDownCake，Build AP2A.240905.003.F1） |
+| 目标机型 | Pixel 系列（默认 Pixel 6 / oriole；Pixel 6 系列最后支持到 r73） |
+| 编译类型 | `userdebug` |
+| Java | OpenJDK 17（AOSP 14 强制要求） |
+| Python | 3.8+（AOSP 14 要求） |
+| Pixel 驱动 | 从 https://developers.google.com/android/drivers 下载对应版本 |
+
+### 1.1 同步 AOSP 源码
+```bash
+mkdir -p ~/aosp && cd ~/aosp
+repo init -u https://android.googlesource.com/platform/manifest -b android-14.0.0_r73
+repo sync -c -j8 --no-tags --no-clone-bundle
+```
+
+### 1.2 下载 Pixel 6 驱动
+下载 oriole 对应 `android-14.0.0_r73`（Build AP2A.240905.003.F1）的 vendor 驱动包，解压运行：
+```bash
+./extract-google_devices-oriole.sh
+./extract-qcom-oriole.sh
+# 产物落入 vendor/google_devices/ 与 vendor/qcom/
+```
+
+> **驱动可用性提示**：Pixel 6 系列在 AOSP 14 的最后一版驱动对应 `AP2A.240905.003.F1`（2024-09-05）。若 Google Drivers 页面未列出该 build，可回退到 `android-14.0.0_r52`（UQ1A.240705.004，2024-07-05）—— 该版本的 Pixel 6 驱动包确认可用。
+
+### 1.3 可刷机型支持表（AOSP 14 `android-14.0.0_r73`）
+
+按 Google 官方驱动支持情况，Pixel 机型在 AOSP 14 上的可刷性：
+
+| 机型 | codename | 支持 | 最后一版驱动 Build | lunch 目标 |
+|------|----------|------|---------------------|-----------|
+| Pixel 8 Pro | husky | ✅ 完整 | AP2A.240905.003.D1 | `aosp_husky-userdebug` |
+| Pixel 8 | shiba | ✅ 完整 | AP2A.240905.003.D1 | `aosp_shiba-userdebug` |
+| Pixel 8a | akita | ✅ 完整 | AP2A.240905.003.E1 | `aosp_akita-userdebug` |
+| **Pixel 7 Pro** | cheetah | ✅ 完整 | AP2A.240905.003 | `aosp_cheetah-userdebug` |
+| **Pixel 7** | panther | ✅ 完整 | AP2A.240905.003 | `aosp_panther-userdebug` |
+| Pixel 7a | lynx | ✅ 完整 | AP2A.240905.003 | `aosp_lynx-userdebug` |
+| Pixel Fold | felix | ✅ 完整 | AP2A.240905.003 | `aosp_felix-userdebug` |
+| Pixel Tablet | tangorpro | ✅ 完整 | AP2A.240905.003 | `aosp_tangorpro-userdebug` |
+| **Pixel 6** | oriole | ✅ 完整 | AP2A.240905.003.F1 | `aosp_oriole-userdebug` |
+| Pixel 6 Pro | raven | ✅ 完整 | AP2A.240905.003.F1 | `aosp_raven-userdebug` |
+| Pixel 6a | bluejay | ✅ 完整 | AP2A.240905.003 | `aosp_bluejay-userdebug` |
+| Pixel 5a 5G | barbet | ⚠️ 仅早期版本 | ~AP1A.240305.019 | `aosp_barbet-userdebug` |
+| Pixel 5 | redfin | ⚠️ 仅早期版本 | ~AP1A.240305.019 | `aosp_redfin-userdebug` |
+| Pixel 4a (5G) | bramble | ⚠️ 仅早期版本 | ~AP1A.240305.019 | `aosp_bramble-userdebug` |
+| **Pixel 4a** | sunfish | ❌ 不支持 | 无 AOSP 14 驱动 | 需降到 AOSP 13 |
+
+**机型选择建议**：
+
+| 场景 | 推荐机型 | 理由 |
+|------|---------|------|
+| **首选** | Pixel 7 / 7 Pro | AOSP 14 驱动支持到 2024-09，Google 官方更新到 2025-10，社区 ROM 资源丰富 |
+| **性价比** | Pixel 6 / 6 Pro | 二手价低（~¥800-1200），AOSP 14 r73 完整驱动 |
+| **长期维护** | Pixel 8 系列 | 官方更新到 2030，但二手价高（~¥2500+） |
+
+> **项目指纹库现状**：`profiles-database.json` 中已有 5 款 Pixel（pixel_6 / pixel_7 / pixel_7_pro / pixel_5 / pixel_4a）。
+> - pixel_6 / pixel_7 / pixel_7_pro：可直接刷 AOSP 14 r73
+> - **pixel_5**：AOSP 14 仅早期版本（r1~r29）有驱动，建议保留在 AOSP 13 或更换为 Pixel 7a
+> - **pixel_4a**：AOSP 14 无驱动，必须降到 AOSP 13 或从指纹库移除
+
+### 1.4 编译服务器配置
+
+#### 1.4.1 配置要求
+
+| 项 | 最低（能编完，慢） | 推荐（流畅） | 高配（多机型并行） |
+|----|------|------|------|
+| CPU | 8 核 x86_64 | **16 核** | 32+ 核 |
+| 内存 | 32 GB（会频繁 swap） | **64 GB** | 128 GB |
+| 磁盘 | 250 GB SSD | **500 GB NVMe SSD** | 1 TB NVMe |
+| OS | Ubuntu 20.04 | **Ubuntu 22.04 LTS** | Ubuntu 22.04/24.04 |
+| Java | OpenJDK 17 | OpenJDK 17 | OpenJDK 17 |
+| Python | 3.8+ | 3.10+ | 3.10+ |
+| 首次编译 | ~3-4 小时 | **~1-2 小时** | ~30-60 分钟 |
+| 增量编译 | ~20 分钟 | **~5-10 分钟** | ~2-3 分钟 |
+
+#### 1.4.2 云服务器方案（无需自购物理机）
+
+| 云厂商 | 推荐规格 | 配置 | 月费（按需） | 备注 |
+|--------|---------|------|------|------|
+| 阿里云 | ecs.g7.4xlarge | 16 vCPU / 64 GB / 500 GB ESSD | ~¥1500-2000 | 国内访问 googlesource 需代理 |
+| 腾讯云 | SA5.4XLARGE32 | 16 vCPU / 64 GB / 500 GB SSD | ~¥1400-1800 | 同上 |
+| AWS | c5.4xlarge | 16 vCPU / 32 GB（加 swap 到 64） | ~$300/月 | us-east-1 访问 googlesource 快 |
+| **AWS** | **m5.8xlarge** | 32 vCPU / 128 GB / 500 GB gp3 | ~$600/月 | 推荐，编译最快 |
+| GCP | n2-standard-16 | 16 vCPU / 64 GB / 500 GB SSD | ~$400/月 | 同区域访问 googlesource 最快 |
+| **Hetzner**（德国） | **AX41-NVMe** | 物理机 Ryzen 5950X / 64GB / 2TB NVMe | **~€60/月** | **性价比之王** |
+
+#### 1.4.3 自建物理机方案（长期用更划算）
+
+| 部件 | 推荐配置 | 预算 |
+|------|---------|------|
+| CPU | AMD Ryzen 9 5950X（16C32T）或 Intel i9-13900K | ¥3000-4000 |
+| 主板 | X570 / Z790 | ¥1500 |
+| 内存 | **64GB DDR4**（2×32GB）或 128GB | ¥1500-3000 |
+| 系统盘 | 500GB NVMe SSD（三星 980 Pro） | ¥500 |
+| 数据盘 | 1TB NVMe SSD（存放 AOSP 源码 + out/） | ¥800 |
+| 电源 | 750W 金牌 | ¥600 |
+| 机箱+散热 | 中塔 + 240 水冷 | ¥600 |
+| **整机** | | **¥8000-10000** |
+
+#### 1.4.4 环境初始化脚本
+
+```bash
+# 1. 安装依赖（Ubuntu 22.04）
+sudo apt update
+sudo apt install -y git-core gnupg flex bison gperf build-essential \
+  zip curl zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 \
+  lib32ncurses5-dev x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev \
+  libxml2-utils xsltproc unzip fontconfig ccache openjdk-17-jdk python3
+
+# 2. 配置 ccache（大幅加速增量编译）
+export USE_CCACHE=1
+export CCACHE_EXEC=/usr/bin/ccache
+export CCACHE_DIR=~/.ccache
+ccache -M 50G    # 分配 50GB ccache
+
+# 3. 配置 swap（内存不足时兜底，64GB 内存可跳过）
+sudo fallocate -l 32G /swapfile
+sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+
+# 4. 调高文件描述符上限（AOSP 编译需要）
+ulimit -n 4096
+```
+
+#### 1.4.5 方案选择建议
+
+| 场景 | 推荐方案 | 理由 |
+|------|---------|------|
+| **短期试水**（编译 1-2 次验证） | AWS m5.8xlarge 按小时计费 | ~$0.9/小时，编译一次 2 小时约 $1.8，用完即释放 |
+| **短期高性价比** | Hetzner AX41-NVMe | €60/月物理机 16 核 64GB，性价比无敌 |
+| **长期使用**（6 个月+） | 自建物理机 | ¥8000-10000 一次投入，6 个月回本 |
+
+> **不推荐**：8 核 16GB 的小机器 —— AOSP 14 编译会 OOM 或频繁 swap，1 次编译 6+ 小时。
+
+#### 1.4.6 不同机型编译资源对比（16 核 64GB 基准）
+
+| 机型 | 首次编译 | 增量编译 | 磁盘占用 |
+|------|---------|---------|---------|
+| Pixel 6 (oriole) | ~90 分钟 | ~8 分钟 | ~120 GB |
+| Pixel 7 (panther) | ~100 分钟 | ~10 分钟 | ~130 GB |
+| Pixel 8 (shiba) | ~110 分钟 | ~10 分钟 | ~140 GB |
+
+> 多机型同时编译需按比例加内存（每机型约 +32GB）。
+
+---
+
+## 二、目录映射表
+
+本目录 `aosp-spoof/<path>` 对应 AOSP 源码根 `<path>`。复制时保持相对路径不变。
+
+### 新增文件（直接复制到 AOSP 树）
+
+| 本目录路径 | AOSP 目标路径 | 说明 |
+|-----------|--------------|------|
+| `frameworks/base/core/java/android/spoof/ISpoofManager.aidl` | 同名 | AIDL 接口 |
+| `frameworks/base/core/java/android/spoof/SpoofManager.java` | 同名 | 对外 Manager |
+| `frameworks/base/core/java/android/spoof/SpoofConfig.java` | 同名 | 配置数据类 |
+| `frameworks/base/core/java/android/spoof/SpoofOverride.java` | 同名 | 覆盖层 |
+| `frameworks/base/services/core/java/com/android/server/spoof/SpoofManagerService.java` | 同名 | 系统服务 |
+| `frameworks/base/services/core/java/com/android/server/spoof/SpoofShellCommand.java` | 同名 | cmd spoof 工具 |
+| `frameworks/base/services/core/jni/spoof_jni.cpp` | 同名 | JNI native 库 |
+| `system/etc/spoof/profiles.json` | 同名 | 机型指纹库（12 机型） |
+| `system/sepolicy/private/spoof_server.te` | 同名 | SELinux 策略 |
+| `system/sepolicy/private/spoof_file_contexts` | 追加到 `file_contexts` | 文件上下文 |
+| `system/sepolicy/private/spoof_property_contexts` | 追加到 `property_contexts` | 属性上下文 |
+| `system/sepolicy/public/spoof_property.te` | 追加到 `property.te` | 属性类型 |
+| `system/sepolicy/private/privapp-permissions-com.android.spoofmanager.xml` | 同名 | priv-app 权限白名单 |
+| `packages/apps/SpoofManager/**` | 同名 | 改机管理 App |
+
+### 需修改的现有文件（按 patches/ 文档手动改）
+
+| 补丁文档 | 目标 AOSP 文件 |
+|---------|---------------|
+| `patches/01_SystemServer.md` | `frameworks/base/services/java/com/android/server/SystemServer.java` |
+| `patches/02_Context.md` | `frameworks/base/core/java/android/content/Context.java` |
+| `patches/03_frameworks_base_Android.bp.md` | `frameworks/base/Android.bp` |
+| `patches/04_Build.md` | `frameworks/base/core/java/android/os/Build.java` |
+| `patches/05_SystemProperties.md` | `frameworks/base/core/java/android/os/SystemProperties.java` |
+| `patches/06_SettingsProvider.md` | `frameworks/base/services/core/java/com/android/server/providers/SettingsProvider.java` |
+| `patches/07_PhoneInterfaceManager.md` | `frameworks/opt/telephony/src/java/com/android/internal/telephony/PhoneInterfaceManager.java` |
+| `patches/08_WifiInfo.md` | `frameworks/opt/net/wifi/service/java/com/android/server/wifi/WifiInfo.java` |
+| `patches/09_buildinfo_sh.md` | `build/make/tools/buildinfo.sh` |
+| `patches/10_services_core_Android.bp.md` | `frameworks/base/services/core/jni/Android.bp` + `frameworks/base/services/core/Android.bp` |
+
+---
+
+## 三、部署步骤
+
+### Step 1：复制新增文件到 AOSP 树
+```bash
+# 假设本 aosp-spoof 目录在 ~/amzos/aosp-spoof，AOSP 源码在 ~/aosp
+cd ~/amzos/aosp-spoof
+
+# 复制 framework 层文件
+cp -r frameworks/base/core/java/android/spoof ~/aosp/frameworks/base/core/java/android/
+mkdir -p ~/aosp/frameworks/base/services/core/java/com/android/server/spoof
+cp frameworks/base/services/core/java/com/android/server/spoof/*.java ~/aosp/frameworks/base/services/core/java/com/android/server/spoof/
+cp frameworks/base/services/core/jni/spoof_jni.cpp ~/aosp/frameworks/base/services/core/jni/
+
+# 复制机型指纹库
+mkdir -p ~/aosp/system/etc/spoof
+cp system/etc/spoof/profiles.json ~/aosp/system/etc/spoof/
+
+# 复制 SELinux 策略
+cp system/sepolicy/private/spoof_server.te ~/aosp/system/sepolicy/private/
+cp system/sepolicy/private/privapp-permissions-com.android.spoofmanager.xml ~/aosp/system/sepolicy/private/
+
+# 复制系统 App
+cp -r packages/apps/SpoofManager ~/aosp/packages/apps/
+```
+
+### Step 2：合并 SELinux 追加内容
+```bash
+# file_contexts 追加
+cat system/sepolicy/private/spoof_file_contexts >> ~/aosp/system/sepolicy/private/file_contexts
+
+# property_contexts 追加
+cat system/sepolicy/private/spoof_property_contexts >> ~/aosp/system/sepolicy/private/property_contexts
+
+# property.te 追加
+cat system/sepolicy/public/spoof_property.te >> ~/aosp/system/sepolicy/public/property.te
+```
+
+### Step 3：按 patches/*.md 修改现有文件
+逐个打开 `patches/` 下的 10 个文档，按其中的「修改前→修改后」代码片段，在 AOSP 源码对应文件中手动应用修改。
+
+建议顺序：01 → 02 → 03 → 10 → 04 → 05 → 06 → 07 → 08 → 09
+
+### Step 4：编译
+```bash
+cd ~/aosp
+source build/envsetup.sh
+lunch aosp_oriole-userdebug      # Pixel 6；其他机型换 codename
+
+# 先编 App 验证（可选）
+make -j$(nproc) SpoofManager
+
+# 全量编译
+make -j$(nproc)
+```
+全量编译约 1-2 小时（取决于机器配置）。
+
+### Step 5：刷入真机
+```bash
+# 1. 解锁 bootloader（仅首次）
+adb reboot bootloader
+fastboot flashing unlock          # 手机上确认
+
+# 2. 刷写（首次 -W 清 userdata）
+fastboot flashall -W
+
+# 3. 后续增量刷写（不清数据）
+fastboot flashall
+```
+
+---
+
+## 四、验证
+
+### 4.1 基础验证
+```bash
+# 检查改机服务是否启动
+adb shell cmd spoof status
+
+# 检查机型指纹库
+adb shell cmd spoof list-profiles
+
+# 随机生成改机配置
+adb shell cmd spoof random pixel_6
+
+# 应用并持久化
+adb shell cmd spoof apply --persist
+
+# 查看当前覆盖
+adb shell cmd spoof get
+```
+
+### 4.2 改机效果验证
+```bash
+# Build 属性
+adb shell getprop ro.product.model
+adb shell getprop ro.build.fingerprint
+adb shell getprop ro.serialno
+
+# ANDROID_ID
+adb shell settings get secure android_id
+
+# WiFi MAC
+adb shell ip link show wlan0
+```
+
+### 4.3 重启持久化验证
+```bash
+adb reboot
+# 重启后再次检查，改机值应保持
+adb shell cmd spoof status
+adb shell getprop ro.product.model
+```
+
+### 4.4 备份/还原验证
+```bash
+# 备份（含某 App 数据）
+adb shell cmd spoof backup -o /sdcard/bak.spoofpkg -p com.example.app
+
+# 恢复出厂（验证 persist 持久化）
+adb shell recovery --wipe_data
+
+# 还原
+adb shell cmd spoof restore /sdcard/bak.spoofpkg
+
+# 检查 App 数据是否恢复
+```
+
+### 4.5 SELinux 检查
+```bash
+adb logcat | grep avc      # 应无 denied
+```
+
+---
+
+## 五、App 使用
+
+刷机后桌面出现「改机管理」图标，点击打开：
+
+1. **参数总览**：30 项参数分行显示，真实值与改机值对照，已覆盖项标橙色圆点。
+2. **手动编辑**：直接在每行 EditText 输入改机值。
+3. **随机生成**：点「随机」→ 选机型 → 自动填充自洽参数 → 点「应用」生效。
+4. **应用**：点「应用」→ 确认 → 持久化到 `/persist/spoof/spoof_config.json`，部分属性需重启。
+5. **备份**：点「备份」→ 勾选 App + 输出路径 → 导出 `.spoofpkg`。
+6. **还原**：点「还原」→ 输入 `.spoofpkg` 路径 → 还原配置 + App 数据。
+7. **重置**：点「重置」→ 确认 → 清空覆盖恢复真实参数。
+
+---
+
+## 六、ADB 速查
+
+```bash
+adb shell cmd spoof get [key]              # 查看当前改机值（不带 key 查全部）
+adb shell cmd spoof set <key> <value>      # 设置单项
+adb shell cmd spoof random [profile]       # 随机生成
+adb shell cmd spoof apply [--persist]      # 应用（--persist 持久化）
+adb shell cmd spoof reset                  # 重置为真实参数
+adb shell cmd spoof list-profiles          # 列出机型指纹
+adb shell cmd spoof backup -o <path> -p <pkg1,pkg2>   # 备份
+adb shell cmd spoof restore <path>         # 还原
+adb shell cmd spoof status                 # 服务状态
+```
+
+---
+
+## 七、日志
+
+改机操作日志落地到 `/persist/spoof/spoof.log`（survive 重启）：
+```bash
+adb shell cat /persist/spoof/spoof.log
+```
+
+实时查看服务日志：
+```bash
+adb logcat -s SpoofManagerService
+```
+
+---
+
+## 八、常见问题
+
+| 问题 | 原因 | 解决 |
+|------|------|------|
+| ro.* 属性改机不生效 | ro.* 为只读属性，运行时 setprop 无效 | 点「应用」后**重启**手机；重启后 buildinfo.sh / native update 生效 |
+| `cmd spoof` 报命令不存在 | 服务未注册 | 检查 `patches/01_SystemServer.md` 是否正确应用，重新编译刷写 |
+| App 闪退 | 未用 platform 签名或 sharedUserId 未生效 | 确认 `Android.bp` 的 `certificate: "platform"`；确认 `userdebug` 编译 |
+| SELinux denied | 策略未合并 | 检查 Step 2 的 file_contexts / property_contexts / property.te 追加；`adb logcat \| grep avc` 看具体拒绝 |
+| 备份的 App 数据还原后无法使用 | SELinux context 或属主错误 | 服务端已自动 `chown` + `restorecon`；若仍异常检查 `spoof.log` |
+| ANDROID_ID 未改 | SettingsProvider 补丁未应用 | 按 `patches/06_SettingsProvider.md` 检查拦截点 |
+| IMEI 未改 | PhoneInterfaceManager 补丁未应用 | 按 `patches/07_PhoneInterfaceManager.md` 检查 |
+| 恢复出厂后改机配置丢失 | persist 分区被擦除 | 正常 persist survive factory reset；若被擦说明设备 persist 实现不同，改用 `/data/vendor/spoof/` 并更新 SELinux 路径 |
+| 编译报错找不到 SpoofManager | AIDL 未注册 | 按 `patches/03_frameworks_base_Android.bp.md` 检查 AIDL 编译注册 |
+
+---
+
+## 九、安全注意事项
+
+- 本系统仅用于合法的设备测试/开发场景。
+- 改机后 SafetyNet / Play Integrity **硬件证书证明**会失败（v1 不处理 Keymaster HAL），基础 CTS 属性可通过。
+- `/persist/spoof/spoof_config.json` 含真实设备快照，注意保护。
+- 建议关闭系统自动 OTA，避免 framework 修改被覆盖。

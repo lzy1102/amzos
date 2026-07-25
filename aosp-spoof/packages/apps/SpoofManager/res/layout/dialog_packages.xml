@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  备份对话框布局：已安装包列表(多选) + 输出路径。
+  也用于还原对话框（仅显示路径输入，隐藏 ListView）。
+  目标 AOSP 路径: packages/apps/SpoofManager/res/layout/dialog_packages.xml
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <ListView
+        android:id="@+id/lv_packages"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:minHeight="200dp"
+        android:divider="@color/divider"
+        android:dividerHeight="1dp" />
+
+    <EditText
+        android:id="@+id/et_path"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:hint="@string/hint_output_path"
+        android:inputType="text"
+        android:textSize="14sp" />
+
+</LinearLayout>

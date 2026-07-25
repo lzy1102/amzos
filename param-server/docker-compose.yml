@@ -1,0 +1,31 @@
+version: "3.8"
+
+services:
+  param-server:
+    build: .
+    image: param-server:latest
+    container_name: param-server
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - PARAM_SERVER_API_KEY=${PARAM_SERVER_API_KEY:-change-me-in-production}
+    volumes:
+      # 持久化 SQLite（已下发参数记录，永久保留）
+      - param-data:/app/data
+    command:
+      - "-addr=:8000"
+      - "-api-key=${PARAM_SERVER_API_KEY:-change-me-in-production}"
+      - "-profiles=/app/data/profiles-database.json"
+      - "-countries=/app/data/countries.json"
+      - "-db=/app/data/issued.db"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  param-data:
+    driver: local

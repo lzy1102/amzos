@@ -1,0 +1,19 @@
+// Copyright (C) 2026 The Android Open Source Project
+//
+// 改机管理 系统 App。随 system image 内置，platform 签名，priv-app。
+// 目标 AOSP 路径: packages/apps/SpoofManager/Android.bp
+
+android_app {
+    name: "SpoofManager",
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    platform_apis: true,
+    privileged: true,
+    certificate: "platform",
+}
+
+// 说明：
+// - platform_apis: true  允许使用 @hide API（android.spoof.SpoofManager）
+// - privileged: true     安装到 /system/priv-app，配合 privapp-permissions 白名单
+// - certificate: platform 用 platform 密钥签名，获得 MANAGE_SPOOF 签名级权限
+//                  与 sharedUserId="android.uid.system" 配合得到 system UID

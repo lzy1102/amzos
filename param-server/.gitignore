@@ -1,0 +1,16 @@
+# 编译产物
+param-server
+param-server.exe
+*.exe
+
+# SQLite 数据库（运行时生成）
+data/issued.db
+data/issued.db-*
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db

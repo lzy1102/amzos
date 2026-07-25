@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2026 The Android Open Source Project
+
+  SpoofManager 系统特权 App 的 privapp 权限白名单。
+  目标 AOSP 路径: system/sepolicy/private/privapp-permissions-com.android.spoofmanager.xml
+  说明：priv-app 必须在此声明其使用的签名/特权权限，否则启动时会被拒绝。
+-->
+<permissions>
+
+    <privapp-permissions package="com.android.spoofmanager">
+
+        <!-- 改机管理权限（签名级，本系统 App 签名与 platform 相同） -->
+        <permission name="android.permission.MANAGE_SPOOF"/>
+
+        <!-- 读取设备标识（IMEI/序列号等真实值用于对照） -->
+        <permission name="android.permission.READ_PRIVILEGED_PHONE_STATE"/>
+
+        <!-- 备份 App 数据需要查询已安装包 -->
+        <permission name="android.permission.QUERY_ALL_PACKAGES"/>
+
+        <!-- 后台服务保活 -->
+        <permission name="android.permission.FOREGROUND_SERVICE"/>
+
+    </privapp-permissions>
+
+</permissions>

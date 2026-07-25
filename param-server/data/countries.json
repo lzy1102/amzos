@@ -1,0 +1,148 @@
+{
+  "countries": [
+    {
+      "iso": "us",
+      "name": "United States",
+      "lat_min": 24.396308,
+      "lat_max": 49.384358,
+      "lon_min": -125.000000,
+      "lon_max": -66.934570,
+      "timezone": "America/New_York",
+      "operators": [
+        {"mcc": "310", "mnc": "260", "name": "T-Mobile", "network_type": "LTE"},
+        {"mcc": "310", "mnc": "410", "name": "AT&T", "network_type": "LTE"},
+        {"mcc": "311", "mnc": "480", "name": "Verizon", "network_type": "LTE"},
+        {"mcc": "310", "mnc": "120", "name": "Sprint", "network_type": "LTE"}
+      ]
+    },
+    {
+      "iso": "cn",
+      "name": "China",
+      "lat_min": 18.197700,
+      "lat_max": 53.561200,
+      "lon_min": 73.499400,
+      "lon_max": 134.773900,
+      "timezone": "Asia/Shanghai",
+      "operators": [
+        {"mcc": "460", "mnc": "00", "name": "China Mobile", "network_type": "LTE"},
+        {"mcc": "460", "mnc": "01", "name": "China Unicom", "network_type": "LTE"},
+        {"mcc": "460", "mnc": "11", "name": "China Telecom", "network_type": "LTE"}
+      ]
+    },
+    {
+      "iso": "jp",
+      "name": "Japan",
+      "lat_min": 24.396308,
+      "lat_max": 45.551483,
+      "lon_min": 122.933858,
+      "lon_max": 153.986893,
+      "timezone": "Asia/Tokyo",
+      "operators": [
+        {"mcc": "440", "mnc": "10", "name": "NTT DoCoMo", "network_type": "LTE"},
+        {"mcc": "440", "mnc": "20", "name": "SoftBank", "network_type": "LTE"},
+        {"mcc": "440", "mnc": "50", "name": "KDDI", "network_type": "LTE"}
+      ]
+    },
+    {
+      "iso": "kr",
+      "name": "South Korea",
+      "lat_min": 33.190945,
+      "lat_max": 38.612446,
+      "lon_min": 124.609375,
+      "lon_max": 131.872014,
+      "timezone": "Asia/Seoul",
+      "operators": [
+        {"mcc": "450", "mnc": "05", "name": "SK Telecom", "network_type": "LTE"},
+        {"mcc": "450", "mnc": "08", "name": "KT", "network_type": "LTE"},
+        {"mcc": "450", "mnc": "06", "name": "LG U+", "network_type": "LTE"}
+      ]
+    },
+    {
+      "iso": "gb",
+      "name": "United Kingdom",
+      "lat_min": 49.674691,
+      "lat_max": 59.345000,
+      "lon_min": -8.621777,
+      "lon_max": 1.768969,
+      "timezone": "Europe/London",
+      "operators": [
+        {"mcc": "234", "mnc": "10", "name": "O2", "network_type": "LTE"},
+        {"mcc": "234", "mnc": "15", "name": "Vodafone", "network_type": "LTE"},
+        {"mcc": "234", "mnc": "30", "name": "EE", "network_type": "LTE"},
+        {"mcc": "234", "mnc": "20", "name": "Three", "network_type": "LTE"}
+      ]
+    },
+    {
+      "iso": "de",
+      "name": "Germany",
+      "lat_min": 47.270111,
+      "lat_max": 55.058347,
+      "lon_min": 5.866315,
+      "lon_max": 15.041896,
+      "timezone": "Europe/Berlin",
+      "operators": [
+        {"mcc": "262", "mnc": "01", "name": "Telekom", "network_type": "LTE"},
+        {"mcc": "262", "mnc": "02", "name": "Vodafone", "network_type": "LTE"},
+        {"mcc": "262", "mnc": "07", "name": "O2", "network_type": "LTE"}
+      ]
+    },
+    {
+      "iso": "fr",
+      "name": "France",
+      "lat_min": 41.303904,
+      "lat_max": 51.124214,
+      "lon_min": -5.142222,
+      "lon_max": 9.561556,
+      "timezone": "Europe/Paris",
+      "operators": [
+        {"mcc": "208", "mnc": "01", "name": "Orange", "network_type": "LTE"},
+        {"mcc": "208", "mnc": "10", "name": "SFR", "network_type": "LTE"},
+        {"mcc": "208", "mnc": "15", "name": "Bouygues", "network_type": "LTE"},
+        {"mcc": "208", "mnc": "20", "name": "Free Mobile", "network_type": "LTE"}
+      ]
+    },
+    {
+      "iso": "in",
+      "name": "India",
+      "lat_min": 6.748191,
+      "lat_max": 35.674000,
+      "lon_min": 68.176645,
+      "lon_max": 97.395561,
+      "timezone": "Asia/Kolkata",
+      "operators": [
+        {"mcc": "404", "mnc": "10", "name": "Airtel", "network_type": "LTE"},
+        {"mcc": "404", "mnc": "49", "name": "Jio", "network_type": "LTE"},
+        {"mcc": "404", "mnc": "20", "name": "Vodafone Idea", "network_type": "LTE"}
+      ]
+    },
+    {
+      "iso": "br",
+      "name": "Brazil",
+      "lat_min": -33.768378,
+      "lat_max": 5.264877,
+      "lon_min": -73.985535,
+      "lon_max": -32.392998,
+      "timezone": "America/Sao_Paulo",
+      "operators": [
+        {"mcc": "724", "mnc": "05", "name": "Claro", "network_type": "LTE"},
+        {"mcc": "724", "mnc": "06", "name": "Vivo", "network_type": "LTE"},
+        {"mcc": "724", "mnc": "10", "name": "TIM", "network_type": "LTE"}
+      ]
+    },
+    {
+      "iso": "ru",
+      "name": "Russia",
+      "lat_min": 41.151416,
+      "lat_max": 81.857361,
+      "lon_min": 19.638584,
+      "lon_max": 180.000000,
+      "timezone": "Europe/Moscow",
+      "operators": [
+        {"mcc": "250", "mnc": "01", "name": "MTS", "network_type": "LTE"},
+        {"mcc": "250", "mnc": "02", "name": "MegaFon", "network_type": "LTE"},
+        {"mcc": "250", "mnc": "20", "name": "Tele2", "network_type": "LTE"},
+        {"mcc": "250", "mnc": "99", "name": "Beeline", "network_type": "LTE"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+# Copyright (C) 2026 The Android Open Source Project
+#
+# spoof 相关 file_contexts 追加。复制到 system/sepolicy/private/file_contexts 末尾。
+# 目标 AOSP 路径: 追加到 system/sepolicy/private/file_contexts
+
+# 改机持久化目录与文件
+/persist/spoof(/.*)?            u:object_r:persist_spoof_data_file:s0
+/persist/spoof/spoof_config\.json u:object_r:persist_spoof_data_file:s0
+/persist/spoof/spoof\.log       u:object_r:persist_spoof_data_file:s0
+/persist/spoof/backups(/.*)?    u:object_r:persist_spoof_data_file:s0
+
+# 内置机型指纹库（随 system 镜像）
+/system/etc/spoof(/.*)?         u:object_r:system_file:s0

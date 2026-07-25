@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 浅色清新配色。目标 AOSP 路径: packages/apps/SpoofManager/res/values/colors.xml -->
+<resources>
+    <color name="colorPrimary">#00897B</color>
+    <color name="colorPrimaryDark">#00695C</color>
+    <color name="colorAccent">#26A69A</color>
+    <color name="windowBackground">#FAFAFA</color>
+    <color name="textPrimary">#212121</color>
+    <color name="textSecondary">#757575</color>
+    <color name="diffHighlight">#FF9800</color>
+    <color name="divider">#E0E0E0</color>
+    <color name="cardBackground">#FFFFFF</color>
+    <color name="buttonBar">#FFFFFF</color>
+</resources>

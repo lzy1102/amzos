@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 顶部 overflow 菜单。目标 AOSP 路径: packages/apps/SpoofManager/res/menu/main.xml -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item
+        android:id="@+id/action_status"
+        android:title="@string/menu_status"
+        android:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_profiles"
+        android:title="@string/menu_profiles"
+        android:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_about"
+        android:title="@string/menu_about"
+        android:showAsAction="never" />
+
+</menu>
