@@ -557,12 +557,14 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
             }
             manifest.put("keystore", keystoreManifest);
             writeZipEntry(zos, "manifest.json", manifest.toString(2));
-            // 2. 改机配置
+            // 2. 改机配置（环境与物理设备解耦：仅备份 overrides，不含 realSnapshot）
+            // realSnapshot 是当前物理设备的真实硬件参数，仅用于本设备 reset 恢复，
+            // 不应跨设备传播——否则会污染目标设备的真实参数快照。
+            // 环境内的身份信息全部由 param-server 生成，与物理设备无关。
             JSONObject cfgJson = new JSONObject();
             cfgJson.put("version", mConfig.version);
             cfgJson.put("profileName", mConfig.profileName);
             cfgJson.put("overrides", new JSONObject(mConfig.overrides));
-            cfgJson.put("realSnapshot", new JSONObject(mConfig.realSnapshot));
             writeZipEntry(zos, "config.json", cfgJson.toString(2));
             // 3. 各 App 数据（CE + DE + ext 三区备份，root tar）
             if (pkgs != null) {
@@ -689,12 +691,16 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
                 return false;
             }
             // 1. 还原改机配置（native hook 立即生效，无需重启）
+            // 仅还原 overrides（环境身份信息），不还原 realSnapshot。
+            // realSnapshot 是物理设备的真实参数，每个设备各保留自己的，
+            // 不跨设备传播——保证环境与物理设备解耦。
             mConfig.overrides.clear();
             JSONObject ov = cfgJson.optJSONObject("overrides");
             if (ov != null) {
                 for (String k : ov.keySet()) mConfig.overrides.put(k, ov.getString(k));
             }
             mConfig.profileName = cfgJson.optString("profileName", null);
+            // 防御性跳过 realSnapshot：即使旧版备份包里有也不还原
             applyOverridesLocked(true);
             // 2. 还原 App 数据（CE + DE + ext 三区）
             Set<String> pkgs = new java.util.HashSet<>();
