@@ -385,6 +385,8 @@ adb shell cmd spoof status                 # 服务状态
 
 设备启动后由 `SpoofHttpServer` 在 system_server 内监听 `0.0.0.0:8765`，PC 通过局域网或 USB tethering 即可访问，无需 ADB。
 
+**设计原则**：手机端只做"接收器"，PC 端管理程序从 param-server 拿到完整环境信息后，通过本接口一次性下发到手机。所有复杂逻辑（随机生成、参数自洽、批量管理）都在 PC 端完成。
+
 > 实现见 [SpoofApiHandler.java](frameworks/base/services/core/java/com/android/server/spoof/SpoofApiHandler.java) 与 [patches/16_SpoofHttpServer.md](patches/16_SpoofHttpServer.md)。
 
 ### 7.1 鉴权
@@ -393,109 +395,117 @@ adb shell cmd spoof status                 # 服务状态
 - 生产环境务必设置：`adb shell setprop persist.spoof.api_key <强随机字符串>` 后重启。
 - 除 `/api/health` 外，所有接口需要 `X-API-Key: <key>` 请求头。
 
-### 7.2 端点列表（16 个）
+### 7.2 端点列表（5 个）
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |------|------|------|------|
-| GET | `/api/health` | ❌ | 探活，附带当前 profile 名 |
-| GET | `/api/device` | ✅ | 设备识别信息（serial/model/ip/port，PC 端批量识别用） |
-| GET | `/api/profile` | ✅ | 返回当前改机配置（overrides / 时间戳） |
-| POST | `/api/spoof` | ✅ | 应用配置（按 profileId 或直接 overrides） |
-| POST | `/api/random` | ✅ | 仅随机生成不应用（可选 body `{"profile":"pixel_7"}`） |
-| POST | `/api/reset` | ✅ | 清空所有覆盖并还原真实值 |
-| POST | `/api/backup` | ✅ | 备份配置 + 选定 App 数据 |
-| POST | `/api/restore` | ✅ | 从 `.spoofpkg` 还原 |
-| GET | `/api/apps` | ✅ | 列出已安装第三方 App（package + label + sourceDir） |
-| GET | `/api/locale` | ✅ | 返回当前时区与语言 |
-| POST | `/api/locale` | ✅ | 设置时区/语言（持久化到 persist.sys.*） |
-| GET | `/api/slots` | ✅ | 列出所有身份槽位 |
-| POST | `/api/slots/save` | ✅ | 保存槽位（`{"slotName":"amazon_john","packages":[...]}`） |
-| POST | `/api/slots/switch` | ✅ | 切换槽位（免重启，App 数据一起切换） |
-| POST | `/api/slots/delete` | ✅ | 删除槽位 |
-| GET | `/api/keystore` | ✅ | 查询 KeyStore dump/拦截状态（含已 dump 密钥数） |
-| POST | `/api/keystore` | ✅ | 控制 KeyStore 开关（dump/intercept/attestOverride） |
-| GET | `/api/sensor` | ✅ | 查询传感器模拟状态（enabled / mode） |
-| POST | `/api/sensor` | ✅ | 控制传感器（`{"enabled":true,"mode":"WALKING"}`） |
+| GET | `/api/health` | ❌ | 探活，附当前 profile 名 |
+| GET | `/api/device` | ✅ | 设备识别（serial/model/ip/port，PC 端批量识别用） |
+| POST | `/api/spoof` | ✅ | **核心接口**：接收从 param-server 拿到的完整环境信息，一次性应用 |
+| POST | `/api/backup` | ✅ | 备份当前环境（身份 + App 数据 + KeyStore 密钥） |
+| POST | `/api/restore` | ✅ | 还原环境到当前设备 |
 
-### 7.3 常用示例
+### 7.3 核心接口：POST /api/spoof
+
+PC 端管理程序从 param-server 拿到参数后，构造请求体一次性下发：
+
+```json
+{
+  "overrides": {
+    "ro.product.model": "Pixel 7",
+    "ro.product.brand": "google",
+    "ro.serialno": "PQ3000XX",
+    "persist.spoof.android_id": "a1b2c3d4e5f67890",
+    "persist.spoof.imei": "353938110000012",
+    "persist.spoof.wifi_mac": "A4:B5:C6:D7:E8:F9",
+    "persist.spoof.latitude": "37.7749",
+    "persist.spoof.longitude": "-122.4194",
+    "...": "...（75 个字段）"
+  },
+  "keystore": {"dump": true, "intercept": true, "attestOverride": true},
+  "sensor": {"enabled": true, "mode": "WALKING"},
+  "locale": {"timezone": "America/Los_Angeles", "language": "en", "country": "US"}
+}
+```
+
+| 字段 | 必填 | 说明 |
+|------|------|------|
+| `overrides` | ✅ | 改机参数（含经纬度），来自 param-server |
+| `keystore` | ❌ | KeyStore 开关（首次部署时设置） |
+| `sensor` | ❌ | 传感器模拟模式（5 种：STILL/HANDHELD/WALKING/TILTING/POCKET） |
+| `locale` | ❌ | 时区/语言（与经纬度匹配） |
+| `action` | ❌ | `"apply"`（默认）或 `"reset"`（清空所有覆盖） |
+
+### 7.4 完整工作流
 
 ```bash
-# 探活（无需鉴权，方便发现设备）
+# 1. PC 端从 param-server 拿到环境信息
+PARAMS=$(curl -H "X-API-Key: <server-key>" \
+    "http://<param-server>:8000/api/v1/profiles/random?country=us&profileId=pixel_7")
+
+# 2. 构造完整请求体（含经纬度、KeyStore、传感器、时区）
+BODY=$(jq -n \
+    --argjson params "$PARAMS" \
+    '{
+      overrides: $params.params,
+      keystore: {dump: true, intercept: true, attestOverride: true},
+      sensor: {enabled: true, mode: "WALKING"},
+      locale: {timezone: "America/Los_Angeles", language: "en", country: "US"}
+    }')
+
+# 3. 一次性下发到手机
+curl -X POST -H "X-API-Key: <device-key>" -H "Content-Type: application/json" \
+    http://<device-ip>:8765/api/spoof -d "$BODY"
+# → {"ok":true,"action":"apply","overrideCount":75,"keystore":true,"sensor":true,"locale":true}
+
+# 4. 备份环境（登录 App 后执行）
+curl -X POST -H "X-API-Key: <device-key>" -H "Content-Type: application/json" \
+    http://<device-ip>:8765/api/backup \
+    -d '{"path":"/sdcard/master.spoofpkg","packages":["com.amazon.mShop.android.shopping"]}'
+
+# 5. 还原到其他设备
+curl -X POST -H "X-API-Key: <device-key>" -H "Content-Type: application/json" \
+    http://<other-device-ip>:8765/api/restore \
+    -d '{"path":"/sdcard/master.spoofpkg"}'
+```
+
+### 7.5 其他端点示例
+
+```bash
+# 探活（不鉴权，PC 端发现设备用）
 curl http://<device-ip>:8765/api/health
 # → {"status":"ok","profile":"pixel_7"}
 
-# 查看当前改机配置
-curl -H "X-API-Key: <key>" http://<device-ip>:8765/api/profile
+# 设备识别（批量管理时识别具体设备）
+curl -H "X-API-Key: <key>" http://<device-ip>:8765/api/device
+# → {"serial":"PQ3000XX","model":"Pixel 7","ip":"192.168.1.100","port":8765}
 
-# 按 profile 随机生成并立即应用
+# 重置（清空所有覆盖，恢复真实参数）
 curl -X POST -H "X-API-Key: <key>" -H "Content-Type: application/json" \
-    http://<device-ip>:8765/api/spoof \
-    -d '{"profileId":"pixel_7"}'
-# → {"ok":true,"profile":"pixel_7","source":"profile"}
-
-# 直接覆盖单项参数（ro.* 需重启生效，动态标识即时生效）
-curl -X POST -H "X-API-Key: <key>" -H "Content-Type: application/json" \
-    http://<device-ip>:8765/api/spoof \
-    -d '{"overrides":{"persist.spoof.imei":"353938110000012"}}'
-
-# 仅随机生成（不应用，预览用）
-curl -X POST -H "X-API-Key: <key>" \
-    http://<device-ip>:8765/api/random -d '{"profile":"pixel_7"}'
-
-# 重置为真实参数
-curl -X POST -H "X-API-Key: <key>" http://<device-ip>:8765/api/reset
-
-# 备份某 App 数据
-curl -X POST -H "X-API-Key: <key>" -H "Content-Type: application/json" \
-    http://<device-ip>:8765/api/backup \
-    -d '{"path":"/sdcard/bak.spoofpkg","packages":["com.example.app"]}'
-
-# 还原
-curl -X POST -H "X-API-Key: <key>" -H "Content-Type: application/json" \
-    http://<device-ip>:8765/api/restore \
-    -d '{"path":"/sdcard/bak.spoofpkg"}'
-
-# 列出第三方 App（用于备份前查 package name）
-curl -H "X-API-Key: <key>" http://<device-ip>:8765/api/apps
-
-# 设置时区与语言
-curl -X POST -H "X-API-Key: <key>" -H "Content-Type: application/json" \
-    http://<device-ip>:8765/api/locale \
-    -d '{"timezone":"Asia/Shanghai","language":"zh","country":"CN"}'
+    http://<device-ip>:8765/api/spoof -d '{"action":"reset"}'
 ```
 
-### 7.4 错误响应
-
-所有错误返回统一 JSON 结构，HTTP 状态码语义化：
+### 7.6 错误响应
 
 | HTTP Code | error 字段 | 触发场景 |
 |-----------|-----------|---------|
-| 400 | `bad_request` | 缺少必填参数（如 profileId / overrides / path） |
-| 401 | `unauthorized` | `X-API-Key` 缺失或与 `persist.spoof.api_key` 不匹配 |
+| 400 | `bad_request` | 缺少必填参数（如 path） |
+| 401 | `unauthorized` | `X-API-Key` 缺失或不匹配 |
 | 404 | `not_found` | 路径未注册 |
-| 405 | `method_not_allowed` | 路径存在但方法不支持（如 GET /api/locale 之外的方法） |
-| 500 | `internal` / `random_failed` / `backup_failed` / `restore_failed` | 服务端异常，见 logcat `SpoofApiHandler` 标签 |
+| 500 | `internal` / `backup_failed` / `restore_failed` | 服务端异常，见 logcat `SpoofApiHandler` 标签 |
 
-错误响应示例：
-```json
-{"error":"unauthorized","message":"invalid or missing X-API-Key"}
-```
-
-### 7.5 与 ADB 命令的对应关系
+### 7.7 与 ADB 命令的对应关系
 
 | HTTP API | 等价 ADB 命令 |
 |----------|--------------|
-| `GET /api/profile` | `adb shell cmd spoof get` |
-| `POST /api/spoof {"overrides":{...}}` | `adb shell cmd spoof set <k> <v>` + `cmd spoof apply` |
-| `POST /api/spoof {"profileId":"..."}` | `adb shell cmd spoof random <profile>` + `cmd spoof apply` |
-| `POST /api/random` | `adb shell cmd spoof random <profile>`（仅生成不应用） |
-| `POST /api/reset` | `adb shell cmd spoof reset` |
-| `POST /api/backup` | `adb shell cmd spoof backup -o <path> -p <pkgs>` |
-| `POST /api/restore` | `adb shell cmd spoof restore <path>` |
-| `GET /api/apps` | （ADB 无直接对应，需 `pm list packages -3`） |
+| `POST /api/spoof {"overrides":{...}}` | `cmd spoof set <k> <v>` + `cmd spoof apply` |
+| `POST /api/spoof {"action":"reset"}` | `cmd spoof reset` |
+| `POST /api/backup` | `cmd spoof backup -o <path> -p <pkgs>` |
+| `POST /api/restore` | `cmd spoof restore <path>` |
+| `GET /api/device` | `getprop ro.product.model` + `getprop ro.serialno` |
 
 > **何时用 HTTP API**：批量管理多台设备、PC 端集成调度脚本、设备远离 PC 仅靠 WiFi/USB tethering 时。
-> **何时用 ADB**：单台调试、首次刷机后验证、设备未接入局域网、HTTP API 启动失败排查。
+> **何时用 ADB**：单台调试、首次刷机后验证、设备未接入局域网、身份槽位等高级功能（`cmd spoof save-slot` / `switch-slot`）。
 
 ---
 
