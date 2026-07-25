@@ -368,7 +368,116 @@ adb shell cmd spoof status                 # 服务状态
 
 ---
 
-## 七、日志
+## 七、HTTP API 速查（端口 8765）
+
+设备启动后由 `SpoofHttpServer` 在 system_server 内监听 `0.0.0.0:8765`，PC 通过局域网或 USB tethering 即可访问，无需 ADB。
+
+> 实现见 [SpoofApiHandler.java](frameworks/base/services/core/java/com/android/server/spoof/SpoofApiHandler.java) 与 [patches/16_SpoofHttpServer.md](patches/16_SpoofHttpServer.md)。
+
+### 7.1 鉴权
+
+- 鉴权密钥读取 `persist.spoof.api_key` 属性，未设置时为**开放模式**（任何可达主机可调用，仅用于调试）。
+- 生产环境务必设置：`adb shell setprop persist.spoof.api_key <强随机字符串>` 后重启。
+- 除 `/api/health` 外，所有接口需要 `X-API-Key: <key>` 请求头。
+
+### 7.2 端点列表
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|------|------|------|------|
+| GET | `/api/health` | ❌ | 探活，附带当前 profile 名 |
+| GET | `/api/profile` | ✅ | 返回当前改机配置（overrides / realSnapshot / 时间戳） |
+| POST | `/api/spoof` | ✅ | 应用配置（按 profileId 或直接 overrides） |
+| POST | `/api/random` | ✅ | 仅随机生成不应用（可选 body `{"profile":"pixel_7"}`） |
+| POST | `/api/reset` | ✅ | 清空所有覆盖并还原真实值 |
+| POST | `/api/backup` | ✅ | 备份配置 + 选定 App 数据 |
+| POST | `/api/restore` | ✅ | 从 `.spoofpkg` 还原 |
+| GET | `/api/apps` | ✅ | 列出已安装第三方 App（package + label + sourceDir） |
+| GET | `/api/locale` | ✅ | 返回当前时区与语言 |
+| POST | `/api/locale` | ✅ | 设置时区/语言（持久化到 persist.sys.*） |
+
+### 7.3 常用示例
+
+```bash
+# 探活（无需鉴权，方便发现设备）
+curl http://<device-ip>:8765/api/health
+# → {"status":"ok","profile":"pixel_7"}
+
+# 查看当前改机配置
+curl -H "X-API-Key: <key>" http://<device-ip>:8765/api/profile
+
+# 按 profile 随机生成并立即应用
+curl -X POST -H "X-API-Key: <key>" -H "Content-Type: application/json" \
+    http://<device-ip>:8765/api/spoof \
+    -d '{"profileId":"pixel_7"}'
+# → {"ok":true,"profile":"pixel_7","source":"profile"}
+
+# 直接覆盖单项参数（ro.* 需重启生效，动态标识即时生效）
+curl -X POST -H "X-API-Key: <key>" -H "Content-Type: application/json" \
+    http://<device-ip>:8765/api/spoof \
+    -d '{"overrides":{"persist.spoof.imei":"353938110000012"}}'
+
+# 仅随机生成（不应用，预览用）
+curl -X POST -H "X-API-Key: <key>" \
+    http://<device-ip>:8765/api/random -d '{"profile":"pixel_7"}'
+
+# 重置为真实参数
+curl -X POST -H "X-API-Key: <key>" http://<device-ip>:8765/api/reset
+
+# 备份某 App 数据
+curl -X POST -H "X-API-Key: <key>" -H "Content-Type: application/json" \
+    http://<device-ip>:8765/api/backup \
+    -d '{"path":"/sdcard/bak.spoofpkg","packages":["com.example.app"]}'
+
+# 还原
+curl -X POST -H "X-API-Key: <key>" -H "Content-Type: application/json" \
+    http://<device-ip>:8765/api/restore \
+    -d '{"path":"/sdcard/bak.spoofpkg"}'
+
+# 列出第三方 App（用于备份前查 package name）
+curl -H "X-API-Key: <key>" http://<device-ip>:8765/api/apps
+
+# 设置时区与语言
+curl -X POST -H "X-API-Key: <key>" -H "Content-Type: application/json" \
+    http://<device-ip>:8765/api/locale \
+    -d '{"timezone":"Asia/Shanghai","language":"zh","country":"CN"}'
+```
+
+### 7.4 错误响应
+
+所有错误返回统一 JSON 结构，HTTP 状态码语义化：
+
+| HTTP Code | error 字段 | 触发场景 |
+|-----------|-----------|---------|
+| 400 | `bad_request` | 缺少必填参数（如 profileId / overrides / path） |
+| 401 | `unauthorized` | `X-API-Key` 缺失或与 `persist.spoof.api_key` 不匹配 |
+| 404 | `not_found` | 路径未注册 |
+| 405 | `method_not_allowed` | 路径存在但方法不支持（如 GET /api/locale 之外的方法） |
+| 500 | `internal` / `random_failed` / `backup_failed` / `restore_failed` | 服务端异常，见 logcat `SpoofApiHandler` 标签 |
+
+错误响应示例：
+```json
+{"error":"unauthorized","message":"invalid or missing X-API-Key"}
+```
+
+### 7.5 与 ADB 命令的对应关系
+
+| HTTP API | 等价 ADB 命令 |
+|----------|--------------|
+| `GET /api/profile` | `adb shell cmd spoof get` |
+| `POST /api/spoof {"overrides":{...}}` | `adb shell cmd spoof set <k> <v>` + `cmd spoof apply` |
+| `POST /api/spoof {"profileId":"..."}` | `adb shell cmd spoof random <profile>` + `cmd spoof apply` |
+| `POST /api/random` | `adb shell cmd spoof random <profile>`（仅生成不应用） |
+| `POST /api/reset` | `adb shell cmd spoof reset` |
+| `POST /api/backup` | `adb shell cmd spoof backup -o <path> -p <pkgs>` |
+| `POST /api/restore` | `adb shell cmd spoof restore <path>` |
+| `GET /api/apps` | （ADB 无直接对应，需 `pm list packages -3`） |
+
+> **何时用 HTTP API**：批量管理多台设备、PC 端集成调度脚本、设备远离 PC 仅靠 WiFi/USB tethering 时。
+> **何时用 ADB**：单台调试、首次刷机后验证、设备未接入局域网、HTTP API 启动失败排查。
+
+---
+
+## 八、日志
 
 改机操作日志落地到 `/persist/spoof/spoof.log`（survive 重启）：
 ```bash
@@ -382,7 +491,7 @@ adb logcat -s SpoofManagerService
 
 ---
 
-## 八、常见问题
+## 九、常见问题
 
 | 问题 | 原因 | 解决 |
 |------|------|------|
@@ -395,10 +504,12 @@ adb logcat -s SpoofManagerService
 | IMEI 未改 | PhoneInterfaceManager 补丁未应用 | 按 `patches/07_PhoneInterfaceManager.md` 检查 |
 | 恢复出厂后改机配置丢失 | persist 分区被擦除 | 正常 persist survive factory reset；若被擦说明设备 persist 实现不同，改用 `/data/vendor/spoof/` 并更新 SELinux 路径 |
 | 编译报错找不到 SpoofManager | AIDL 未注册 | 按 `patches/03_frameworks_base_Android.bp.md` 检查 AIDL 编译注册 |
+| HTTP API 8765 不可达 | 启动失败或 SELinux 拒绝 tcp_socket | `adb logcat -s SpoofApiHandler SpoofHttpServer` 查异常；确认 `spoof_server.te` 已 allow `tcp_socket { create bind listen accept read write }` |
+| HTTP API 返回 401 | `persist.spoof.api_key` 已设置但请求未带 key | 加 `-H "X-API-Key: <key>"`；或 `adb shell setprop persist.spoof.api_key ""` 清空（仅调试） |
 
 ---
 
-## 九、安全注意事项
+## 十、安全注意事项
 
 - 本系统仅用于合法的设备测试/开发场景。
 - 改机后 SafetyNet / Play Integrity **硬件证书证明**会失败（v1 不处理 Keymaster HAL），基础 CTS 属性可通过。
