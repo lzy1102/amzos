@@ -9,5 +9,13 @@
 /persist/spoof/spoof\.log       u:object_r:persist_spoof_data_file:s0
 /persist/spoof/backups(/.*)?    u:object_r:persist_spoof_data_file:s0
 
+# KeyStore 明文密钥镜像目录（patches/21 v2 + patches/24）
+# 独立类型 spoof_keystore_data，仅 system_server 与 keymaster_vendor 可访问，
+# App 默认 untrusted_app 域无权限，杜绝 App 直接读取明文密钥
+/persist/spoof/keystore(/.*)?   u:object_r:spoof_keystore_data:s0
+
+# 身份槽位目录（patches/23）
+/persist/spoof/slots(/.*)?      u:object_r:persist_spoof_data_file:s0
+
 # 内置机型指纹库（随 system 镜像）
 /system/etc/spoof(/.*)?         u:object_r:system_file:s0

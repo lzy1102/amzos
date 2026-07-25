@@ -500,9 +500,9 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
 
     private long doBackup(File out, List<String> pkgs) {
         try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(out))) {
-            // 1. manifest v2（含 accounts 与 backupScope）
+            // 1. manifest v3（含 accounts + keystore + backupScope）
             JSONObject manifest = new JSONObject();
-            manifest.put("version", 2);
+            manifest.put("version", 3);
             manifest.put("createdAt", System.currentTimeMillis());
             manifest.put("profileName", mConfig.profileName);
             JSONArray pkgArr = new JSONArray();
@@ -510,7 +510,7 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
                 for (String p : pkgs) pkgArr.put(p);
             }
             manifest.put("packages", pkgArr);
-            manifest.put("backupScope", new JSONArray().put("ce").put("de").put("ext"));
+            manifest.put("backupScope", new JSONArray().put("ce").put("de").put("ext").put("keystore"));
             // 1.1 账号提取（v2 新增）：从各 App 数据库抽取登录 email
             JSONObject accounts = new JSONObject();
             if (pkgs != null && !pkgs.isEmpty()) {
@@ -526,6 +526,36 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
                 }
             }
             manifest.put("accounts", accounts);
+            // 1.2 KeyStore 密钥 dump（v3 新增）：调 KeystoreDumper 打包到临时目录
+            JSONObject keystoreManifest = new JSONObject();
+            File ksTmpDir = null;
+            if (pkgs != null && !pkgs.isEmpty()) {
+                try {
+                    ksTmpDir = Files.createTempDirectory("spoof_ks_").toFile();
+                    ksTmpDir.deleteOnExit();
+                    JSONObject ksResult = KeystoreDumper.dumpAllPackages(
+                            pkgs, mContext.getPackageManager(), ksTmpDir);
+                    if (ksResult != null) {
+                        keystoreManifest = ksResult;
+                        // 把 ksTmpDir 下每个 <pkg>/ 子目录加入 zip
+                        File[] pkgDirs = ksTmpDir.listFiles(File::isDirectory);
+                        if (pkgDirs != null) {
+                            for (File pkgDir : pkgDirs) {
+                                File[] keyFiles = pkgDir.listFiles();
+                                if (keyFiles == null) continue;
+                                for (File kf : keyFiles) {
+                                    addFileToZip(zos,
+                                            "keystore/" + pkgDir.getName() + "/" + kf.getName(),
+                                            kf);
+                                }
+                            }
+                        }
+                    }
+                } catch (Throwable t) {
+                    Log.w(TAG, "KeystoreDumper failed, skip keystore: " + t.getMessage());
+                }
+            }
+            manifest.put("keystore", keystoreManifest);
             writeZipEntry(zos, "manifest.json", manifest.toString(2));
             // 2. 改机配置
             JSONObject cfgJson = new JSONObject();
@@ -549,12 +579,32 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
                     addPkgTarToZip(zos, pkg + "_ext.tar.gz", "/sdcard/Android/data", pkg);
                 }
             }
+            // 4. 清理 keystore 临时目录
+            if (ksTmpDir != null) {
+                try {
+                    java.util.Optional.of(ksTmpDir).ifPresent(d -> {
+                        File[] sub = d.listFiles();
+                        if (sub != null) for (File s : sub) deleteTree(s);
+                        d.delete();
+                    });
+                } catch (Throwable ignored) {}
+            }
             zos.finish();
             return out.length();
         } catch (Exception e) {
             Log.e(TAG, "doBackup failed", e);
             return -1;
         }
+    }
+
+    /** 递归删除文件树（清理临时目录用） */
+    private void deleteTree(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] sub = f.listFiles();
+            if (sub != null) for (File s : sub) deleteTree(s);
+        }
+        f.delete();
     }
 
     /** 把某个目录下的 pkg 打包成 tar.gz 并加入 zip。目录不存在或为空则跳过。 */
@@ -590,6 +640,8 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
             Map<String, File> ceTmp = new HashMap<>();
             Map<String, File> deTmp = new HashMap<>();
             Map<String, File> extTmp = new HashMap<>();
+            // v3: keystore/<pkg>/<file> 收集
+            Map<String, List<File>> ksTmp = new HashMap<>();
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
                 String name = entry.getName();
@@ -597,6 +649,19 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
                     cfgJson = new JSONObject(readAll(zis));
                 } else if ("manifest.json".equals(name)) {
                     manifestJson = new JSONObject(readAll(zis));
+                } else if (name.startsWith("keystore/")) {
+                    // v3 keystore 镜像：keystore/<pkg>/<file>
+                    String[] parts = name.split("/");
+                    if (parts.length != 3) continue;
+                    String pkg = parts[1];
+                    File tmp = File.createTempFile("restore_ks_" + pkg + "_", "");
+                    tmp.deleteOnExit();
+                    try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = zis.read(buf)) > 0) fos.write(buf, 0, n);
+                    }
+                    ksTmp.computeIfAbsent(pkg, k -> new ArrayList<>()).add(tmp);
                 } else if (name.endsWith(".tar.gz")) {
                     String pkg = stripTarSuffix(name);
                     File tmp = File.createTempFile("restore_" + pkg, ".tar.gz");
@@ -636,6 +701,7 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
             pkgs.addAll(ceTmp.keySet());
             pkgs.addAll(deTmp.keySet());
             pkgs.addAll(extTmp.keySet());
+            pkgs.addAll(ksTmp.keySet());
             for (String pkg : pkgs) {
                 if (!isPackageInstalled(pkg)) {
                     log("restore skip not-installed: " + pkg);
@@ -650,6 +716,9 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
                 restorePkgTar(deTmp.remove(pkg), "/data/user_de/0", pkg, uid);
                 // 外部存储：/sdcard/Android/data/<pkg>
                 restorePkgTar(extTmp.remove(pkg), "/sdcard/Android/data", pkg, uid);
+                // v3: KeyStore 镜像还原到 /persist/spoof/keystore/<uid>/
+                // 按 pkg 名备份 → 按目标设备 uid 还原，避免跨设备 uid 漂移
+                restoreKeystoreMirror(ksTmp.remove(pkg), uid, pkg);
                 log("restore pkg=" + pkg + " uid=" + uid);
             }
             // 3. 还原后自动填充账号（v2 新增，加速重登）
@@ -659,6 +728,23 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
             Log.e(TAG, "doRestore failed", e);
             return false;
         }
+    }
+
+    /** 把 zip 内 keystore/<pkg>/<files> 还原到 /persist/spoof/keystore/<targetUid>/ */
+    private void restoreKeystoreMirror(List<File> files, int targetUid, String pkg) {
+        if (files == null || files.isEmpty() || targetUid <= 0) return;
+        String destDir = "/persist/spoof/keystore/" + targetUid;
+        ensureDir(destDir);
+        for (File tmp : files) {
+            String name = tmp.getName();
+            String destPath = destDir + "/" + name;
+            execRoot("cp " + tmp.getAbsolutePath() + " " + destPath);
+            execRoot("chown system:system " + destPath);
+            execRoot("chmod 600 " + destPath);
+            execRoot("restorecon " + destPath);
+            tmp.delete();
+        }
+        log("restore keystore pkg=" + pkg + " uid=" + targetUid + " count=" + files.size());
     }
 
     /** 从 <pkg>_ce.tar.gz / <pkg>.tar.gz 还原 pkg 名 */

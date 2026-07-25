@@ -203,10 +203,13 @@ ulimit -n 4096
 | `patches/21_KeymasterHAL.md` | `hardware/interfaces/keymaster/4.1/default/KeymasterDevice.cpp`（Play Integrity BASIC） |
 | `patches/22_AccountMigration.md` | 新增 `AccountExtractor.java` + `AutoLoginHelper.java`，备份格式 v2 |
 | `patches/23_IdentitySlot.md` | 新增 `IdentitySlot.java` + AIDL 扩展 4 接口 + cmd spoof 4 子命令 |
+| `patches/24_KeystoreIntercept.md` | 新增 `KeystoreSpoofHook.java` + `KeystoreDumper.java`，KeyStore 服务端拦截，跨设备 token 解密 |
 
-> 补丁应用顺序建议：01 → 02 → 03 → 10 → 04 → 05 → 06 → 07 → 08 → 09 → 11 → 12 → 13 → 14 → 15 → 16 → 17 → 18 → 19 → **20** → 21 → 22 → 23
+> 补丁应用顺序建议：01 → 02 → 03 → 10 → 04 → 05 → 06 → 07 → 08 → 09 → 11 → 12 → 13 → 14 → 15 → 16 → 17 → 18 → 19 → **20** → 21 → 22 → 23 → 24
 >
 > Patch 20（native 属性 hook）建议紧跟 19 之后，是"免重启改机"的核心，影响后续所有 ro.* 生效时序。
+>
+> Patch 21（含 v2 升级）+ Patch 24 联动：Keymaster HAL dump 明文 → KeyStore 服务拦截 → 跨设备 token 解密。两补丁需配合应用。
 
 ---
 
@@ -519,6 +522,8 @@ adb logcat -s SpoofManagerService
 | 改机后 ro.* 不生效需重启 | 未应用 Patch 20（native 属性 hook） | 应用 [patches/20_NativePropHook.md](patches/20_NativePropHook.md) 后 ro.* 运行时即时生效 |
 | 还原后 App 账号掉线 | 跨设备 KeyStore 硬件绑定 | 同设备切回原身份用 `switch-slot`；跨设备见 [patches/22_AccountMigration.md](patches/22_AccountMigration.md) 自动填充 email |
 | switch-slot 后 App 仍读旧值 | App 进程未重启，Build 静态字段未刷新 | switch-slot 内部已 force-stop，若仍异常手动 `am force-stop <pkg>` 后重开 |
+| 跨设备还原 Amazon/Walmart token 失效 | 未启用 KeyStore dump+拦截 | `setprop persist.spoof.km_dump_keys 1` + `setprop persist.spoof.km_intercept_keys 1`，首次需 App 重新登录一次以 dump 密钥 |
+| `/persist/spoof/keystore/` 为空 | App 部署前已生成密钥 | dump 只在生成时触发，需 App 退出登录后重新登录一次让 Keymaster 重新生成 |
 
 ---
 
