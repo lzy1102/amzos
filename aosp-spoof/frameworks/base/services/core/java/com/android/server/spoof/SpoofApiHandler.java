@@ -92,6 +92,8 @@ public final class SpoofApiHandler implements HttpHandler {
                 handleBackup(exchange);
             } else if ("/restore".equals(path) && "POST".equals(method)) {
                 handleRestore(exchange);
+            } else if ("/download".equals(path) && "GET".equals(method)) {
+                handleDownload(exchange);
             } else {
                 sendJson(exchange, 404, errJson("not_found", path));
             }
@@ -321,6 +323,50 @@ public final class SpoofApiHandler implements HttpHandler {
             sendJson(exchange, 200, resp.toString());
         } else {
             sendJson(exchange, 500, errJson("restore_failed", path));
+        }
+    }
+
+    // ============ 6. GET /download：下载备份文件 ============
+
+    /**
+     * 下载手机上的备份文件到 PC。
+     * URL 参数：path=/sdcard/master.spoofpkg
+     * 
+     * 示例：curl http://<device-ip>:8765/download?path=/sdcard/master.spoofpkg -o master.spoofpkg
+     */
+    private void handleDownload(HttpExchange exchange) throws IOException {
+        String path = exchange.getRequestURI().getQuery();
+        if (path == null || !path.startsWith("path=")) {
+            sendJson(exchange, 400, errJson("bad_request", "path parameter required"));
+            return;
+        }
+        path = path.substring(5);
+        if (path.isEmpty()) {
+            sendJson(exchange, 400, errJson("bad_request", "path parameter required"));
+            return;
+        }
+
+        File f = new File(path);
+        if (!f.exists()) {
+            sendJson(exchange, 404, errJson("not_found", "file not found: " + path));
+            return;
+        }
+
+        java.io.FileInputStream fis = new java.io.FileInputStream(f);
+        try {
+            exchange.getResponseHeaders().set("Content-Type", "application/octet-stream");
+            exchange.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"" + f.getName() + "\"");
+            exchange.getResponseHeaders().set("Content-Length", String.valueOf(f.length()));
+            exchange.sendResponseHeaders(200, f.length());
+            java.io.OutputStream os = exchange.getResponseBody();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = fis.read(buf)) > 0) {
+                os.write(buf, 0, n);
+            }
+            os.flush();
+        } finally {
+            fis.close();
         }
     }
 

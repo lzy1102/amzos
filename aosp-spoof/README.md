@@ -391,7 +391,7 @@ adb shell cmd spoof status                 # 服务状态
 
 > 实现见 [SpoofApiHandler.java](frameworks/base/services/core/java/com/android/server/spoof/SpoofApiHandler.java) 与 [patches/16_SpoofHttpServer.md](patches/16_SpoofHttpServer.md)。
 
-### 7.1 端点列表（5 个）
+### 7.1 端点列表（6 个）
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
@@ -399,6 +399,7 @@ adb shell cmd spoof status                 # 服务状态
 | GET | `/info` | 设备识别（serial/model/ip/port，PC 端批量识别用） |
 | POST | `/create` | **新建环境**：接收从 param-server 拿到的完整环境信息，一次性应用 |
 | POST | `/backup` | 备份当前环境（身份 + App 数据 + KeyStore 密钥） |
+| GET | `/download` | 下载备份文件到 PC（URL 参数 `path=/sdcard/master.spoofpkg`） |
 | POST | `/restore` | 还原环境到当前设备 |
 
 ### 7.2 核心接口：POST /create
@@ -459,7 +460,11 @@ curl -X POST -H "Content-Type: application/json" \
     http://<device-ip>:8765/backup \
     -d '{"path":"/sdcard/master.spoofpkg","packages":["com.amazon.mShop.android.shopping"]}'
 
-# 5. 还原到其他设备
+# 5. 下载备份文件到 PC
+curl http://<device-ip>:8765/download?path=/sdcard/master.spoofpkg -o master.spoofpkg
+
+# 6. 上传并还原到其他设备
+adb -s <other-device-serial> push master.spoofpkg /sdcard/
 curl -X POST -H "Content-Type: application/json" \
     http://<other-device-ip>:8765/restore \
     -d '{"path":"/sdcard/master.spoofpkg"}'
@@ -479,6 +484,9 @@ curl http://<device-ip>:8765/info
 # 重置（清空所有覆盖，恢复真实参数）
 curl -X POST -H "Content-Type: application/json" \
     http://<device-ip>:8765/create -d '{"action":"reset"}'
+
+# 下载备份文件（PC 端获取手机上的 .spoofpkg）
+curl http://<device-ip>:8765/download?path=/sdcard/master.spoofpkg -o master.spoofpkg
 ```
 
 ### 7.5 错误响应
@@ -496,6 +504,7 @@ curl -X POST -H "Content-Type: application/json" \
 | `POST /create {"overrides":{...}}` | `cmd spoof set <k> <v>` + `cmd spoof apply` |
 | `POST /create {"action":"reset"}` | `cmd spoof reset` |
 | `POST /backup` | `cmd spoof backup -o <path> -p <pkgs>` |
+| `GET /download?path=...` | `adb pull <path>` |
 | `POST /restore` | `cmd spoof restore <path>` |
 | `GET /info` | `getprop ro.product.model` + `getprop ro.serialno` |
 
