@@ -4,6 +4,9 @@
 // 设计原则：手机端只做"接收器"，PC 端管理程序从 param-server 拿到完整环境信息后，
 // 通过本接口一次性下发到手机。所有复杂逻辑（随机生成、参数自洽、批量管理）都在 PC 端完成。
 //
+// 安全说明：本服务不鉴权。设备部署在内网/局域网，由网络层（防火墙/VLAN）隔离公网访问。
+// 8765 端口仅对受信 PC 端管理程序开放，不暴露到公网。
+//
 // 目标 AOSP 路径: frameworks/base/services/core/java/com/android/server/spoof/SpoofApiHandler.java
 // 依赖：com.sun.net.httpserver.HttpServer（Android 自带，无需第三方依赖）
 
@@ -35,8 +38,6 @@ public final class SpoofApiHandler implements HttpHandler {
 
     private static final String TAG = "SpoofApiHandler";
     private static final int PORT = 8765;
-    /** 鉴权密钥读取的 persist 属性名；为空时表示未启用鉴权 */
-    private static final String API_KEY_PROP = "persist.spoof.api_key";
 
     private final SpoofManagerService mService;
     private HttpServer mServer;
@@ -80,13 +81,7 @@ public final class SpoofApiHandler implements HttpHandler {
         String path = exchange.getRequestURI().getPath();
         String method = exchange.getRequestMethod();
         try {
-            // 健康检查不做鉴权，方便 PC 端探活与发现设备
-            boolean isHealth = "/api/health".equals(path) && "GET".equals(method);
-            if (!isHealth && !checkApiKey(exchange)) {
-                sendJson(exchange, 401, errJson("unauthorized", "invalid or missing X-API-Key"));
-                return;
-            }
-            if (isHealth) {
+            if ("/api/health".equals(path) && "GET".equals(method)) {
                 handleHealth(exchange);
             } else if ("/api/device".equals(path) && "GET".equals(method)) {
                 handleGetDeviceInfo(exchange);
@@ -356,19 +351,6 @@ public final class SpoofApiHandler implements HttpHandler {
         OutputStream os = exchange.getResponseBody();
         os.write(data);
         os.flush();
-    }
-
-    /**
-     * 校验 X-API-Key 头。密钥从 persist.spoof.api_key 读取；
-     * 为空则视为未启用鉴权直接放行（方便首次部署调试，正式环境务必设置密钥）。
-     */
-    private boolean checkApiKey(HttpExchange exchange) {
-        String expected = SystemProperties.get(API_KEY_PROP, "");
-        if (expected == null || expected.isEmpty()) {
-            return true; // 未配置密钥，开放模式
-        }
-        String provided = exchange.getRequestHeaders().getFirst("X-API-Key");
-        return provided != null && expected.equals(provided);
     }
 
     /** 构造标准错误响应 JSON */

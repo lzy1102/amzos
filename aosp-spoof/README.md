@@ -387,25 +387,21 @@ adb shell cmd spoof status                 # 服务状态
 
 **设计原则**：手机端只做"接收器"，PC 端管理程序从 param-server 拿到完整环境信息后，通过本接口一次性下发到手机。所有复杂逻辑（随机生成、参数自洽、批量管理）都在 PC 端完成。
 
+**安全说明**：本服务不鉴权。设备部署在内网/局域网，由网络层（防火墙/VLAN）隔离公网访问。8765 端口仅对受信 PC 端管理程序开放，不暴露到公网。
+
 > 实现见 [SpoofApiHandler.java](frameworks/base/services/core/java/com/android/server/spoof/SpoofApiHandler.java) 与 [patches/16_SpoofHttpServer.md](patches/16_SpoofHttpServer.md)。
 
-### 7.1 鉴权
+### 7.1 端点列表（5 个）
 
-- 鉴权密钥读取 `persist.spoof.api_key` 属性，未设置时为**开放模式**（任何可达主机可调用，仅用于调试）。
-- 生产环境务必设置：`adb shell setprop persist.spoof.api_key <强随机字符串>` 后重启。
-- 除 `/api/health` 外，所有接口需要 `X-API-Key: <key>` 请求头。
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/health` | 探活，附当前 profile 名 |
+| GET | `/api/device` | 设备识别（serial/model/ip/port，PC 端批量识别用） |
+| POST | `/api/spoof` | **核心接口**：接收从 param-server 拿到的完整环境信息，一次性应用 |
+| POST | `/api/backup` | 备份当前环境（身份 + App 数据 + KeyStore 密钥） |
+| POST | `/api/restore` | 还原环境到当前设备 |
 
-### 7.2 端点列表（5 个）
-
-| 方法 | 路径 | 鉴权 | 说明 |
-|------|------|------|------|
-| GET | `/api/health` | ❌ | 探活，附当前 profile 名 |
-| GET | `/api/device` | ✅ | 设备识别（serial/model/ip/port，PC 端批量识别用） |
-| POST | `/api/spoof` | ✅ | **核心接口**：接收从 param-server 拿到的完整环境信息，一次性应用 |
-| POST | `/api/backup` | ✅ | 备份当前环境（身份 + App 数据 + KeyStore 密钥） |
-| POST | `/api/restore` | ✅ | 还原环境到当前设备 |
-
-### 7.3 核心接口：POST /api/spoof
+### 7.2 核心接口：POST /api/spoof
 
 PC 端管理程序从 param-server 拿到参数后，构造请求体一次性下发：
 
@@ -436,10 +432,10 @@ PC 端管理程序从 param-server 拿到参数后，构造请求体一次性下
 | `locale` | ❌ | 时区/语言（与经纬度匹配） |
 | `action` | ❌ | `"apply"`（默认）或 `"reset"`（清空所有覆盖） |
 
-### 7.4 完整工作流
+### 7.3 完整工作流
 
 ```bash
-# 1. PC 端从 param-server 拿到环境信息
+# 1. PC 端从 param-server 拿到环境信息（param-server 仍需鉴权）
 PARAMS=$(curl -H "X-API-Key: <server-key>" \
     "http://<param-server>:8000/api/v1/profiles/random?country=us&profileId=pixel_7")
 
@@ -453,48 +449,47 @@ BODY=$(jq -n \
       locale: {timezone: "America/Los_Angeles", language: "en", country: "US"}
     }')
 
-# 3. 一次性下发到手机
-curl -X POST -H "X-API-Key: <device-key>" -H "Content-Type: application/json" \
+# 3. 一次性下发到手机（手机端不鉴权）
+curl -X POST -H "Content-Type: application/json" \
     http://<device-ip>:8765/api/spoof -d "$BODY"
 # → {"ok":true,"action":"apply","overrideCount":75,"keystore":true,"sensor":true,"locale":true}
 
 # 4. 备份环境（登录 App 后执行）
-curl -X POST -H "X-API-Key: <device-key>" -H "Content-Type: application/json" \
+curl -X POST -H "Content-Type: application/json" \
     http://<device-ip>:8765/api/backup \
     -d '{"path":"/sdcard/master.spoofpkg","packages":["com.amazon.mShop.android.shopping"]}'
 
 # 5. 还原到其他设备
-curl -X POST -H "X-API-Key: <device-key>" -H "Content-Type: application/json" \
+curl -X POST -H "Content-Type: application/json" \
     http://<other-device-ip>:8765/api/restore \
     -d '{"path":"/sdcard/master.spoofpkg"}'
 ```
 
-### 7.5 其他端点示例
+### 7.4 其他端点示例
 
 ```bash
-# 探活（不鉴权，PC 端发现设备用）
+# 探活（PC 端发现设备用）
 curl http://<device-ip>:8765/api/health
 # → {"status":"ok","profile":"pixel_7"}
 
 # 设备识别（批量管理时识别具体设备）
-curl -H "X-API-Key: <key>" http://<device-ip>:8765/api/device
+curl http://<device-ip>:8765/api/device
 # → {"serial":"PQ3000XX","model":"Pixel 7","ip":"192.168.1.100","port":8765}
 
 # 重置（清空所有覆盖，恢复真实参数）
-curl -X POST -H "X-API-Key: <key>" -H "Content-Type: application/json" \
+curl -X POST -H "Content-Type: application/json" \
     http://<device-ip>:8765/api/spoof -d '{"action":"reset"}'
 ```
 
-### 7.6 错误响应
+### 7.5 错误响应
 
 | HTTP Code | error 字段 | 触发场景 |
 |-----------|-----------|---------|
 | 400 | `bad_request` | 缺少必填参数（如 path） |
-| 401 | `unauthorized` | `X-API-Key` 缺失或不匹配 |
 | 404 | `not_found` | 路径未注册 |
 | 500 | `internal` / `backup_failed` / `restore_failed` | 服务端异常，见 logcat `SpoofApiHandler` 标签 |
 
-### 7.7 与 ADB 命令的对应关系
+### 7.6 与 ADB 命令的对应关系
 
 | HTTP API | 等价 ADB 命令 |
 |----------|--------------|
@@ -506,6 +501,15 @@ curl -X POST -H "X-API-Key: <key>" -H "Content-Type: application/json" \
 
 > **何时用 HTTP API**：批量管理多台设备、PC 端集成调度脚本、设备远离 PC 仅靠 WiFi/USB tethering 时。
 > **何时用 ADB**：单台调试、首次刷机后验证、设备未接入局域网、身份槽位等高级功能（`cmd spoof save-slot` / `switch-slot`）。
+
+### 7.7 安全建议
+
+设备端 HTTP 服务不鉴权，依赖网络层隔离。生产部署建议：
+
+- 将所有设备放入独立 VLAN / 子网，仅允许 PC 端管理机访问
+- 路由器/防火墙规则：仅允许 <PC 管理机 IP> 访问 8765 端口
+- 设备不接入公网 WiFi，使用独立 AP 或有线 USB tethering
+- param-server（PC 端）仍保留 APIKey 鉴权，防止参数被未授权拉取
 
 ---
 
