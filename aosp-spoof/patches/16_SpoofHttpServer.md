@@ -59,8 +59,8 @@ Context getContext() {
 ## 原因
 - **PC 端批量管理**：管理多台设备时走 HTTP 比 `adb shell cmd spoof ...` 高效，无需每次建立 ADB 连接，便于脚本编排。
 - **网络拓扑**：监听 8765 端口，支持 PC 与设备处于同一局域网（Wi-Fi）或通过 USB tethering 通信，部署灵活。
-- **鉴权**：通过 `X-API-Key` 请求头校验，密钥存 `persist.spoof.api_key`（survive factory reset）。未设置密钥时进入开放模式以便首次部署调试，正式环境务必配置密钥。
 - **零依赖**：使用 Android 自带的 `com.sun.net.httpserver.HttpServer`，无需引入第三方库，不增加编译依赖。
+- **不鉴权**：设备端不做 API 鉴权，依赖网络层（防火墙/VLAN）隔离公网访问。8765 端口仅对受信 PC 端管理程序开放。
 - **生命周期一致**：HTTP 服务随 `SpoofManagerService` 启动，system_server 退出时自然释放端口，无需额外 shutdown hook。
 
 ## SELinux 补充
@@ -78,7 +78,7 @@ allow system_server self:tcp_socket { create bind listen accept read write };
 allow system_server unreserved_port_t:tcp_socket name_bind;
 ```
 
-并在 `system/sepolicy/private/property_contexts` 中确认 `persist.spoof.api_key` 可被 system_server 读取（一般 `persist.spoof.*` 已在补丁 05 中放行）。
+并在 `system/sepolicy/private/property_contexts` 中确认 `persist.spoof.*` 可被 system_server 读取（一般已在补丁 05 中放行）。
 
 ## 验证
 ```bash

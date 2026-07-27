@@ -161,22 +161,19 @@ public final class SpoofApiHandler implements HttpHandler {
     /**
      * 接收从 param-server 拿到的完整环境信息，一次性应用到手机，新建一个环境。
      *
-     * 请求体示例（PC 端管理程序构造）：
-     * {
-     *   "overrides": {
-     *     "ro.product.model": "Pixel 7",
-     *     "ro.serialno": "PQ3000XX",
-     *     "persist.spoof.android_id": "a1b2c3d4e5f67890",
-     *     "persist.spoof.imei": "353938110000012",
-     *     "persist.spoof.wifi_mac": "A4:B5:C6:D7:E8:F9",
-     *     "persist.spoof.latitude": "37.7749",
-     *     "persist.spoof.longitude": "-122.4194",
-     *     ...75 个字段
-     *   },
-     *   "keystore": {"dump": true, "intercept": true},
-     *   "sensor": {"enabled": true, "mode": "WALKING"},
-     *   "locale": {"timezone": "America/Los_Angeles", "language": "en", "country": "US"}
-     * }
+     * 请求体支持两种格式：
+     *
+     * 格式 A（扁平直传，推荐）：param-server 返回的 JSON 原样传入
+     *   curl -X POST http://<device-ip>:8765/create -d '@params.json'
+     *   {"ro.product.model":"Pixel 7","imei":"...","latitude":37.7749,...}
+     *
+     * 格式 B（结构化，需附加 keystore/sensor/locale 时用）：
+     *   {
+     *     "overrides": {"ro.product.model":"Pixel 7","imei":"...",...},
+     *     "keystore": {"dump":true,"intercept":true},
+     *     "sensor": {"enabled":true,"mode":"WALKING"},
+     *     "locale": {"timezone":"America/Los_Angeles","language":"en","country":"US"}
+     *   }
      *
      * action 字段（可选）：
      *   - "apply"（默认）：应用 overrides，新建环境
@@ -195,10 +192,23 @@ public final class SpoofApiHandler implements HttpHandler {
             return;
         }
 
-        // 1. 应用改机参数（含经纬度，全部走 overrides）
+        // 1. 应用改机参数（含经纬度）
+        //    两种传参方式：
+        //    A) 结构化：{"overrides":{...}, "keystore":{...}, "sensor":{...}}
+        //    B) 扁平直传：{"ro.product.model":"Pixel 7","imei":"...",...}（param-server 原样）
         JSONObject overrides = req.optJSONObject("overrides");
+        if (overrides == null) {
+            // 扁平模式：整个 JSON 当 overrides，排除控制键
+            overrides = new JSONObject();
+            for (String k : req.keySet()) {
+                if (!"action".equals(k) && !"keystore".equals(k)
+                        && !"sensor".equals(k) && !"locale".equals(k)) {
+                    overrides.put(k, req.get(k));
+                }
+            }
+        }
         int overrideCount = 0;
-        if (overrides != null && overrides.length() > 0) {
+        if (overrides.length() > 0) {
             Bundle b = new Bundle();
             for (String k : overrides.keySet()) {
                 Object v = overrides.get(k);
@@ -302,19 +312,51 @@ public final class SpoofApiHandler implements HttpHandler {
         sendJson(exchange, 200, resp.toString());
     }
 
-    // ============ 5. POST /restore：还原环境 ============
+    // ============ 5. POST /restore：上传并还原环境 ============
 
     /**
-     * 从备份包还原环境（身份 + App 数据 + KeyStore 密钥）。
-     * body: {"path":"/sdcard/master.spoofpkg"}
+     * 上传备份文件并还原环境（身份 + App 数据 + KeyStore 密钥）。
+     * 
+     * 两种调用方式：
+     * 
+     * 方式 A（文件上传，推荐）：直接上传 .spoofpkg 文件
+     *   curl -X POST http://<device-ip>:8765/restore -F "file=@master.spoofpkg"
+     *   或 curl -X POST http://<device-ip>:8765/restore --data-binary @master.spoofpkg
+     * 
+     * 方式 B（指定路径，兼容旧版）：使用手机上已存在的文件
+     *   {"path":"/sdcard/master.spoofpkg"}
      */
     private void handleRestore(HttpExchange exchange) throws IOException {
-        JSONObject req = new JSONObject(readBody(exchange));
-        String path = req.optString("path", null);
-        if (path == null || path.isEmpty()) {
-            sendJson(exchange, 400, errJson("bad_request", "path required"));
-            return;
+        String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+        String path = "/sdcard/restore_" + System.currentTimeMillis() + ".spoofpkg";
+
+        if (contentType != null && contentType.startsWith("multipart/form-data")) {
+            path = saveMultipartFile(exchange, path);
+            if (path == null) {
+                sendJson(exchange, 400, errJson("bad_request", "file upload failed"));
+                return;
+            }
+        } else if (contentType != null && (contentType.startsWith("application/octet-stream") 
+                || contentType.startsWith("application/x-www-form-urlencoded"))) {
+            byte[] body = readBodyBytes(exchange);
+            if (body == null || body.length == 0) {
+                sendJson(exchange, 400, errJson("bad_request", "empty body"));
+                return;
+            }
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(path);
+            fos.write(body);
+            fos.close();
+        } else {
+            JSONObject req = new JSONObject(readBody(exchange));
+            String reqPath = req.optString("path", null);
+            if (reqPath != null && !reqPath.isEmpty()) {
+                path = reqPath;
+            } else {
+                sendJson(exchange, 400, errJson("bad_request", "path required or file upload required"));
+                return;
+            }
         }
+
         boolean ok = mService.restore(path);
         if (ok) {
             JSONObject resp = new JSONObject();
@@ -324,6 +366,59 @@ public final class SpoofApiHandler implements HttpHandler {
         } else {
             sendJson(exchange, 500, errJson("restore_failed", path));
         }
+    }
+
+    /** 保存 multipart/form-data 上传的文件 */
+    private String saveMultipartFile(HttpExchange exchange, String destPath) throws IOException {
+        String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+        String boundary = null;
+        if (contentType != null) {
+            int idx = contentType.indexOf("boundary=");
+            if (idx >= 0) {
+                boundary = "--" + contentType.substring(idx + 9);
+            }
+        }
+        if (boundary == null) return null;
+
+        byte[] body = readBodyBytes(exchange);
+        String bodyStr = new String(body, StandardCharsets.UTF_8);
+        int start = bodyStr.indexOf("filename=\"");
+        if (start < 0) start = bodyStr.indexOf("filename='");
+        if (start < 0) return null;
+        start += 10;
+        int end = bodyStr.indexOf("\"", start);
+        if (end < 0) end = bodyStr.indexOf("'", start);
+        if (end < 0) return null;
+
+        int contentStart = bodyStr.indexOf("\r\n\r\n", end);
+        if (contentStart < 0) contentStart = bodyStr.indexOf("\n\n", end);
+        if (contentStart < 0) return null;
+        contentStart += 4;
+
+        int contentEnd = bodyStr.indexOf(boundary, contentStart);
+        if (contentEnd < 0) return null;
+
+        java.io.FileOutputStream fos = new java.io.FileOutputStream(destPath);
+        fos.write(body, contentStart, contentEnd - contentStart);
+        fos.close();
+        return destPath;
+    }
+
+    /** 读取请求体为字节数组（最大 50MB） */
+    private byte[] readBodyBytes(HttpExchange exchange) throws IOException {
+        InputStream is = exchange.getRequestBody();
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        long total = 0;
+        while ((n = is.read(buf)) > 0) {
+            baos.write(buf, 0, n);
+            total += n;
+            if (total > 50 * 1024 * 1024) {
+                throw new IOException("file too large (>50MB)");
+            }
+        }
+        return baos.toByteArray();
     }
 
     // ============ 6. GET /download：下载备份文件 ============

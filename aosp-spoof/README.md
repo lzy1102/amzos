@@ -400,34 +400,38 @@ adb shell cmd spoof status                 # 服务状态
 | POST | `/create` | **新建环境**：接收从 param-server 拿到的完整环境信息，一次性应用 |
 | POST | `/backup` | 备份当前环境（身份 + App 数据 + KeyStore 密钥） |
 | GET | `/download` | 下载备份文件到 PC（URL 参数 `path=/sdcard/master.spoofpkg`） |
-| POST | `/restore` | 还原环境到当前设备 |
+| POST | `/restore` | **上传并还原**：直接上传 .spoofpkg 文件，一步完成上传+还原 |
 
 ### 7.2 核心接口：POST /create
 
-PC 端管理程序从 param-server 拿到参数后，构造请求体一次性下发：
+支持**两种传参格式**：
+
+**格式 A（扁平直传，推荐）**：param-server 返回的 JSON 原样传入，无需任何包装
+
+```bash
+# param-server 返回什么，手机就收什么，零转换
+curl -s -H "X-API-Key: <key>" \
+    "http://<param-server>:8000/api/v1/profiles/random?country=us&lat=37.7749&lon=-122.4194" \
+  | curl -X POST -H "Content-Type: application/json" \
+    http://<device-ip>:8765/create -d @-
+```
+
+**格式 B（结构化）**：需附加 keystore/sensor/locale 时用
 
 ```json
 {
-  "overrides": {
-    "ro.product.model": "Pixel 7",
-    "ro.product.brand": "google",
-    "ro.serialno": "PQ3000XX",
-    "persist.spoof.android_id": "a1b2c3d4e5f67890",
-    "persist.spoof.imei": "353938110000012",
-    "persist.spoof.wifi_mac": "A4:B5:C6:D7:E8:F9",
-    "persist.spoof.latitude": "37.7749",
-    "persist.spoof.longitude": "-122.4194",
-    "...": "...（75 个字段）"
-  },
+  "overrides": {"ro.product.model":"Pixel 7","imei":"...","latitude":37.7749,"...":"..."},
   "keystore": {"dump": true, "intercept": true, "attestOverride": true},
   "sensor": {"enabled": true, "mode": "WALKING"},
   "locale": {"timezone": "America/Los_Angeles", "language": "en", "country": "US"}
 }
 ```
 
+> **字段名说明**：`overrides` 的 key（或扁平模式下的所有 key）直接用 param-server 返回的字段名即可（如 `imei`、`android_id`、`latitude`），手机端内部会自动通过 `mirrorKey()` 转换为 `persist.spoof.imei` 等镜像属性。`ro.*` 开头的 key 会被 native 更新到共享内存。
+
 | 字段 | 必填 | 说明 |
 |------|------|------|
-| `overrides` | ✅ | 改机参数（含经纬度），来自 param-server |
+| `overrides` / 扁平 JSON | ✅ | 改机参数（含经纬度），来自 param-server |
 | `keystore` | ❌ | KeyStore 开关（首次部署时设置） |
 | `sensor` | ❌ | 传感器模拟模式（5 种：STILL/HANDHELD/WALKING/TILTING/POCKET） |
 | `locale` | ❌ | 时区/语言（与经纬度匹配） |
@@ -437,38 +441,37 @@ PC 端管理程序从 param-server 拿到参数后，构造请求体一次性下
 
 ```bash
 # 1. PC 端从 param-server 拿到环境信息（param-server 仍需鉴权）
-PARAMS=$(curl -H "X-API-Key: <server-key>" \
-    "http://<param-server>:8000/api/v1/profiles/random?country=us&profileId=pixel_7")
+#    可选：加 lat/lon 参数指定经纬度，省略则在国家坐标范围内随机
+#    /profiles/random 返回扁平 JSON，直接就是 75 个字段
 
-# 2. 构造完整请求体（含经纬度、KeyStore、传感器、时区）
-BODY=$(jq -n \
-    --argjson params "$PARAMS" \
-    '{
-      overrides: $params.params,
-      keystore: {dump: true, intercept: true, attestOverride: true},
-      sensor: {enabled: true, mode: "WALKING"},
-      locale: {timezone: "America/Los_Angeles", language: "en", country: "US"}
-    }')
+# 2. 直接管道传给手机 /create（零转换，最简流程）
+curl -s -H "X-API-Key: <server-key>" \
+    "http://<param-server>:8000/api/v1/profiles/random?country=us&profileId=pixel_7&lat=37.7749&lon=-122.4194" \
+  | curl -X POST -H "Content-Type: application/json" \
+    http://<device-ip>:8765/create -d @-
+# → {"ok":true,"action":"apply","overrideCount":75}
 
-# 3. 一次性下发到手机（手机端不鉴权）
-curl -X POST -H "Content-Type: application/json" \
-    http://<device-ip>:8765/create -d "$BODY"
-# → {"ok":true,"action":"apply","overrideCount":75,"keystore":true,"sensor":true,"locale":true}
+# ---- 如需附加 keystore/sensor/locale，用结构化格式 ----
+# PARAMS=$(curl -s -H "X-API-Key: <server-key>" \
+#     "http://<param-server>:8000/api/v1/profiles/random?country=us&lat=37.7749&lon=-122.4194")
+# jq -n --argjson p "$PARAMS" '{overrides:$p, keystore:{dump:true,intercept:true}, sensor:{enabled:true,mode:"WALKING"}, locale:{timezone:"America/Los_Angeles",language:"en",country:"US"}}' \
+#   | curl -X POST -H "Content-Type: application/json" http://<device-ip>:8765/create -d @-
 
-# 4. 备份环境（登录 App 后执行）
+# 3. 备份环境（登录 App 后执行）
 curl -X POST -H "Content-Type: application/json" \
     http://<device-ip>:8765/backup \
     -d '{"path":"/sdcard/master.spoofpkg","packages":["com.amazon.mShop.android.shopping"]}'
 
-# 5. 下载备份文件到 PC
+# 4. 下载备份文件到 PC
 curl http://<device-ip>:8765/download?path=/sdcard/master.spoofpkg -o master.spoofpkg
 
-# 6. 上传并还原到其他设备
-adb -s <other-device-serial> push master.spoofpkg /sdcard/
-curl -X POST -H "Content-Type: application/json" \
-    http://<other-device-ip>:8765/restore \
-    -d '{"path":"/sdcard/master.spoofpkg"}'
+# 5. 上传并还原到其他设备（一步完成）
+curl -X POST http://<other-device-ip>:8765/restore --data-binary @master.spoofpkg
 ```
+
+> **经纬度设置方式**：
+> - **方式 A**（推荐）：请求 param-server 时加 `lat=xxx&lon=xxx` 参数，直接拿到带指定坐标的参数
+> - **方式 B**：拿到参数后用 `jq '.latitude = 37.7749 | .longitude = -122.4194'` 修改后再下发
 
 ### 7.4 其他端点示例
 

@@ -112,7 +112,7 @@ go run ./cmd/server -api-key="dev-key"
 | GET | `/api/v1/health` | 健康检查 |
 | GET | `/api/v1/models` | 列出 135 机型 |
 | GET | `/api/v1/countries` | 列出支持的国家 |
-| GET | `/api/v1/profiles/random?country=us&profileId=pixel_6` | 生成一套参数 |
+| GET | `/api/v1/profiles/random?country=us&profileId=pixel_6&lat=37.7749&lon=-122.4194` | 生成一套参数（lat/lon 可选，指定经纬度） |
 | POST | `/api/v1/profiles/batch` | 批量生成（最多 100 套） |
 | POST | `/api/v1/profiles/upload` | **采集 App 上传新机型** |
 | POST | `/api/v1/validate` | 校验参数集合自洽性 |
@@ -121,16 +121,30 @@ go run ./cmd/server -api-key="dev-key"
 ### 2.1 生成一套参数
 
 ```bash
+# 不指定经纬度：在国家坐标范围内随机
 curl -H "X-API-Key: your-secret-key" \
      "http://localhost:8000/api/v1/profiles/random?country=us"
+
+# 指定经纬度（旧金山）
+curl -H "X-API-Key: your-secret-key" \
+     "http://localhost:8000/api/v1/profiles/random?country=us&lat=37.7749&lon=-122.4194"
 ```
+
+> `lat` / `lon` 均为可选 query 参数。省略时在国家坐标范围内随机；指定后其余参数（SIM/网络/时区）仍按 country 生成，仅经纬度用指定值。
 
 ### 2.2 批量生成 10 套
 
 ```bash
+# 不指定经纬度
 curl -X POST -H "X-API-Key: your-secret-key" \
      -H "Content-Type: application/json" \
      -d '{"count": 10, "country": "us", "profileId": "pixel_6"}' \
+     http://localhost:8000/api/v1/profiles/batch
+
+# 指定经纬度（10 台都用同一坐标）
+curl -X POST -H "X-API-Key: your-secret-key" \
+     -H "Content-Type: application/json" \
+     -d '{"count": 10, "country": "us", "profileId": "pixel_6", "lat": 37.7749, "lon": -122.4194}' \
      http://localhost:8000/api/v1/profiles/batch
 ```
 

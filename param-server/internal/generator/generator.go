@@ -69,10 +69,12 @@ func (g *Generator) ProfileCount() int {
 
 // GenerateOption 生成选项
 type GenerateOption struct {
-	ProfileID string // 指定机型 ID，空则随机
-	Country   string // 国家 ISO 码，空则默认 us
-	IssuedTo  string // 下发目标（设备序列号或备注）
-	MaxRetry  int    // 查重失败重试次数，默认 3
+	ProfileID string  // 指定机型 ID，空则随机
+	Country   string  // 国家 ISO 码，空则默认 us
+	IssuedTo  string  // 下发目标（设备序列号或备注）
+	MaxRetry  int     // 查重失败重试次数，默认 3
+	Latitude  *float64 // 指定纬度，nil 则在国家坐标范围内随机
+	Longitude *float64 // 指定经度，nil 则在国家坐标范围内随机
 }
 
 // Generate 生成一套完整参数
@@ -99,6 +101,13 @@ func (g *Generator) Generate(opt GenerateOption) (*model.Params, error) {
 		if err != nil {
 			lastErr = err
 			continue
+		}
+		// 经纬度覆盖：调用方指定则用指定值，否则保持国家范围内随机值
+		if opt.Latitude != nil {
+			params.Latitude = *opt.Latitude
+		}
+		if opt.Longitude != nil {
+			params.Longitude = *opt.Longitude
 		}
 		// 查重
 		exists, err := g.store.Exists(params.Serialno, params.IMEI, params.AndroidID, params.WifiMacAddress)

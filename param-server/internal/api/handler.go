@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -114,6 +115,17 @@ func (h *Handler) generateRandom(c *gin.Context) {
 		Country:   c.DefaultQuery("country", "us"),
 		IssuedTo:  c.Query("issuedTo"),
 	}
+	// 可选经纬度覆盖：lat=37.7749&lon=-122.4194
+	if latStr := c.Query("lat"); latStr != "" {
+		if lat, err := strconv.ParseFloat(latStr, 64); err == nil {
+			opt.Latitude = &lat
+		}
+	}
+	if lonStr := c.Query("lon"); lonStr != "" {
+		if lon, err := strconv.ParseFloat(lonStr, 64); err == nil {
+			opt.Longitude = &lon
+		}
+	}
 	params, err := h.gen.Generate(opt)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -124,10 +136,12 @@ func (h *Handler) generateRandom(c *gin.Context) {
 
 // BatchRequest 批量生成请求
 type BatchRequest struct {
-	Count     int    `json:"count" binding:"required,min=1,max=100"`
-	ProfileID string `json:"profileId"`
-	Country   string `json:"country"`
-	IssuedTo  string `json:"issuedTo"`
+	Count     int      `json:"count" binding:"required,min=1,max=100"`
+	ProfileID string   `json:"profileId"`
+	Country   string   `json:"country"`
+	IssuedTo  string   `json:"issuedTo"`
+	Latitude  *float64 `json:"lat"` // 可选纬度覆盖，省略则国家范围内随机
+	Longitude *float64 `json:"lon"` // 可选经度覆盖，省略则国家范围内随机
 }
 
 func (h *Handler) generateBatch(c *gin.Context) {
@@ -144,6 +158,8 @@ func (h *Handler) generateBatch(c *gin.Context) {
 			ProfileID: req.ProfileID,
 			Country:   req.Country,
 			IssuedTo:  req.IssuedTo,
+			Latitude:  req.Latitude,
+			Longitude: req.Longitude,
 		}
 		p, err := h.gen.Generate(opt)
 		if err != nil {
