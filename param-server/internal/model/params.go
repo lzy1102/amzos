@@ -3,12 +3,12 @@ package model
 // Params 完整的 75 项改机参数（下发到手机端）
 type Params struct {
 	// Build 属性（6 项）
-	ProductModel       string `json:"ro.product.model"`
-	ProductBrand       string `json:"ro.product.brand"`
+	ProductModel        string `json:"ro.product.model"`
+	ProductBrand        string `json:"ro.product.brand"`
 	ProductManufacturer string `json:"ro.product.manufacturer"`
-	ProductDevice      string `json:"ro.product.device"`
-	ProductName        string `json:"ro.product.name"`
-	ProductBoard       string `json:"ro.product.board"`
+	ProductDevice       string `json:"ro.product.device"`
+	ProductName         string `json:"ro.product.name"`
+	ProductBoard        string `json:"ro.product.board"`
 
 	// 构建信息（13 项）
 	BuildFingerprint        string `json:"ro.build.fingerprint"`
@@ -30,10 +30,10 @@ type Params struct {
 	BootimageBuildDateUTC int64 `json:"ro.bootimage.build.date.utc"`
 
 	// 硬件信息（4 项）
-	BootHardware     string `json:"ro.boot.hardware"`
-	Hardware         string `json:"ro.hardware"`
-	Bootloader       string `json:"ro.bootloader"`
-	BuildBootloader  string `json:"ro.build.bootloader"`
+	BootHardware    string `json:"ro.boot.hardware"`
+	Hardware        string `json:"ro.hardware"`
+	Bootloader      string `json:"ro.bootloader"`
+	BuildBootloader string `json:"ro.build.bootloader"`
 
 	// CPU 架构（7 项）
 	ProductCPUAbi       string `json:"ro.product.cpu.abi"`
@@ -46,23 +46,23 @@ type Params struct {
 	ArmVariant          string `json:"arm_variant"`
 
 	// 序列号（2 项）
-	Serialno      string `json:"ro.serialno"`
-	BootSerialno  string `json:"ro.boot.serialno"`
+	Serialno     string `json:"ro.serialno"`
+	BootSerialno string `json:"ro.boot.serialno"`
 
 	// 设备 ID（1 项）
 	DeviceID string `json:"device_id"`
 
 	// 屏幕（2 项）
-	SFLCDDensity    int `json:"ro.sf.lcd_density"`
+	SFLCDDensity     int `json:"ro.sf.lcd_density"`
 	ScreenLayoutSize int `json:"screen_layout_size"`
 
 	// SIM 卡（6 项）
-	SIMCountryISO      string `json:"simcountryiso"`
-	SIMOperator        string `json:"simoperator"`
-	SIMOperatorName    string `json:"simoperatorname"`
-	SIMSerialNumber    string `json:"simserialnumber"`
-	SIMState           int    `json:"simstate"`
-	SubscriberID       string `json:"subscriberid"`
+	SIMCountryISO   string `json:"simcountryiso"`
+	SIMOperator     string `json:"simoperator"`
+	SIMOperatorName string `json:"simoperatorname"`
+	SIMSerialNumber string `json:"simserialnumber"`
+	SIMState        int    `json:"simstate"`
+	SubscriberID    string `json:"subscriberid"`
 
 	// 网络环境（10 项）
 	NetworkClass        int    `json:"networkclass"`
@@ -77,9 +77,9 @@ type Params struct {
 	MCCMNC              string `json:"mcc_mnc"`
 
 	// 电话标识（4 项）
-	IMEI       string `json:"imei"`
-	IMEI2      string `json:"imei2"`
-	MEID       string `json:"meid"`
+	IMEI        string `json:"imei"`
+	IMEI2       string `json:"imei2"`
+	MEID        string `json:"meid"`
 	Line1Number string `json:"line1number"`
 
 	// WiFi（3 项）
@@ -99,15 +99,16 @@ type Params struct {
 	AndroidID string `json:"android_id"`
 
 	// 硬件特征（9 项，部分派生自 profile）
-	BatteryTechnology string `json:"battery_technology"`
-	BatteryCapacityMah int   `json:"battery_capacity_mah"`
-	MemoryTotalGB     float64 `json:"memory_total_gb"`
-	DataBlockTotalGB  float64 `json:"data_block_total_gb"`
-	BootTime          int64   `json:"boot_time"`
-	Rotation          int     `json:"rotation"`
-	MockLocation      bool    `json:"mock_location"`
-	KernelQEMU        bool    `json:"kernel_qemu"`
-	VMNativeBridge    bool    `json:"vm_native_bridge"`
+	BatteryTechnology     string  `json:"battery_technology"`
+	BatteryCapacityMah    int     `json:"battery_capacity_mah"`
+	BatteryCapacitySource string  `json:"battery_capacity_source"`
+	MemoryTotalGB         float64 `json:"memory_total_gb"`
+	DataBlockTotalGB      float64 `json:"data_block_total_gb"`
+	BootTime              int64   `json:"boot_time"`
+	Rotation              int     `json:"rotation"`
+	MockLocation          bool    `json:"mock_location"`
+	KernelQEMU            bool    `json:"kernel_qemu"`
+	VMNativeBridge        bool    `json:"vm_native_bridge"`
 
 	// 元数据
 	ProfileID   string `json:"_profileId"`
@@ -118,15 +119,15 @@ type Params struct {
 
 // IssuedRecord 已下发参数记录（SQLite 存储用）
 type IssuedRecord struct {
-	ID         int64  `json:"id"`
-	ParamHash  string `json:"param_hash"`
-	Serialno   string `json:"serialno"`
-	IMEI       string `json:"imei"`
-	AndroidID  string `json:"android_id"`
-	WifiMAC    string `json:"wifi_mac"`
-	BTMAC      string `json:"bt_mac"`
-	ProfileID  string `json:"profile_id"`
-	Country    string `json:"country"`
-	IssuedAt   string `json:"issued_at"`
-	IssuedTo   string `json:"issued_to"`
+	ID        int64  `json:"id"`
+	ParamHash string `json:"param_hash"`
+	Serialno  string `json:"serialno"`
+	IMEI      string `json:"imei"`
+	AndroidID string `json:"android_id"`
+	WifiMAC   string `json:"wifi_mac"`
+	BTMAC     string `json:"bt_mac"`
+	ProfileID string `json:"profile_id"`
+	Country   string `json:"country"`
+	IssuedAt  string `json:"issued_at"`
+	IssuedTo  string `json:"issued_to"`
 }

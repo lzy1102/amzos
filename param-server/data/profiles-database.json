@@ -55,7 +55,8 @@
         "battery": {
           "technology": "Li-ion",
           "capacity_mah": 4614,
-          "typical_voltage": 3700
+          "typical_voltage": 3700,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 8589934592,
@@ -201,7 +202,8 @@
         "battery": {
           "technology": "Li-ion",
           "capacity_mah": 4355,
-          "typical_voltage": 3700
+          "typical_voltage": 3700,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 8589934592,
@@ -347,7 +349,8 @@
         "battery": {
           "technology": "Li-ion",
           "capacity_mah": 5000,
-          "typical_voltage": 3700
+          "typical_voltage": 3700,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 12884901888,
@@ -493,7 +496,8 @@
         "battery": {
           "technology": "Li-ion",
           "capacity_mah": 4080,
-          "typical_voltage": 3700
+          "typical_voltage": 3700,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 8589934592,
@@ -634,7 +638,8 @@
         "battery": {
           "technology": "Li-ion",
           "capacity_mah": 3140,
-          "typical_voltage": 3700
+          "typical_voltage": 3700,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 6442450944,
@@ -774,7 +779,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 3700
+          "capacity_mah": 3700,
+          "capacity_source": "verified"
         },
         "memory": {
           "available_bytes": 2366216105,
@@ -1064,7 +1070,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 3900
+          "capacity_mah": 3900,
+          "capacity_source": "verified"
         },
         "memory": {
           "available_bytes": 2468276437,
@@ -1349,7 +1356,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4500
+          "capacity_mah": 4500,
+          "capacity_source": "verified"
         },
         "memory": {
           "available_bytes": 2001448117,
@@ -1565,7 +1573,8 @@
         "battery": {
           "technology": "Li-ion",
           "capacity_mah": 4610,
-          "typical_voltage": 3900
+          "typical_voltage": 3900,
+          "capacity_source": "estimated"
         },
         "memory": {
           "total_bytes": 17179869184,
@@ -1715,7 +1724,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 8589934592,
@@ -1959,7 +1969,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3799732839,
@@ -2168,7 +2179,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3729912710,
@@ -2407,7 +2419,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4500
+          "capacity_mah": 4500,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7700240491,
@@ -2661,7 +2674,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4000
+          "capacity_mah": 4000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3655920698,
@@ -2910,7 +2924,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 4000
+          "capacity_mah": 4000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3720708414,
@@ -3124,7 +3139,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 4030
+          "capacity_mah": 4030,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3697500724,
@@ -3348,7 +3364,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 4000
+          "capacity_mah": 4000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5702156612,
@@ -3637,7 +3654,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 4000
+          "capacity_mah": 4000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3720352569,
@@ -3851,7 +3869,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 5020
+          "capacity_mah": 5020,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5703964604,
@@ -4145,7 +4164,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 4500
+          "capacity_mah": 4500,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5771204215,
@@ -4359,7 +4379,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5789436159,
@@ -4593,7 +4614,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 5020
+          "capacity_mah": 5020,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7748444364,
@@ -4862,7 +4884,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4500
+          "capacity_mah": 4500,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7731140314,
@@ -5076,7 +5099,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4500
+          "capacity_mah": 4500,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7665424832,
@@ -5315,7 +5339,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4115
+          "capacity_mah": 4115,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7573416781,
@@ -5584,7 +5609,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4500
+          "capacity_mah": 4500,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7665420235,
@@ -5818,7 +5844,8 @@
       "hardware_features": {
         "battery": {
           "technology": "",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3570364425,
@@ -6202,7 +6229,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3860484441,
@@ -6381,7 +6409,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 6000
+          "capacity_mah": 6000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3738404601,
@@ -6650,7 +6679,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4850
+          "capacity_mah": 4850,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3814708763,
@@ -6914,7 +6944,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7810480350,
@@ -7143,7 +7174,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4310
+          "capacity_mah": 4310,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3893512527,
@@ -7322,7 +7354,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4300
+          "capacity_mah": 4300,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5777632418,
@@ -7511,7 +7544,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4500
+          "capacity_mah": 4500,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7801328769,
@@ -7680,7 +7714,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7938732521,
@@ -7884,7 +7919,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3839584821,
@@ -8083,7 +8119,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3793868732,
@@ -8292,7 +8329,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7736184144,
@@ -8511,7 +8549,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 4000
+          "capacity_mah": 4000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5834576422,
@@ -8665,7 +8704,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 4000
+          "capacity_mah": 4000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7875248407,
@@ -8809,7 +8849,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 4200
+          "capacity_mah": 4200,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7789020472,
@@ -8998,7 +9039,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 4000
+          "capacity_mah": 4000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5826112832,
@@ -9142,7 +9184,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Unknown",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7654200808,
@@ -9361,7 +9404,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Unknown",
-          "capacity_mah": 3800
+          "capacity_mah": 3800,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5842128407,
@@ -9525,7 +9569,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Unknown",
-          "capacity_mah": 3900
+          "capacity_mah": 3900,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3787976485,
@@ -9694,7 +9739,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Unknown",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7654196473,
@@ -9913,7 +9959,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 2800
+          "capacity_mah": 2800,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5596604115,
@@ -10167,7 +10214,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 3700
+          "capacity_mah": 3700,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5596588207,
@@ -10421,7 +10469,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 2915
+          "capacity_mah": 2915,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3665332298,
@@ -10655,7 +10704,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5757392119,
@@ -10869,7 +10919,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5916644303,
@@ -11258,7 +11309,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4300
+          "capacity_mah": 4300,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7452712820,
@@ -11462,7 +11514,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4300
+          "capacity_mah": 4300,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5828968606,
@@ -11681,7 +11734,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7918320857,
@@ -11845,7 +11899,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3862048177,
@@ -12214,7 +12269,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3861584436,
@@ -12578,7 +12634,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7869712636,
@@ -12747,7 +12804,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3844364780,
@@ -13111,7 +13169,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3861784375,
@@ -13480,7 +13539,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7918224711,
@@ -13644,7 +13704,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3862044822,
@@ -14013,7 +14074,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 5160
+          "capacity_mah": 5160,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7679360751,
@@ -14317,7 +14379,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7788592658,
@@ -14506,7 +14569,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 4500
+          "capacity_mah": 4500,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7610512714,
@@ -14730,7 +14794,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 5160
+          "capacity_mah": 5160,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5765076385,
@@ -14944,7 +15009,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3955444253,
@@ -15238,7 +15304,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4300
+          "capacity_mah": 4300,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5611992153,
@@ -15517,7 +15584,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3555752396,
@@ -15806,7 +15874,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4000
+          "capacity_mah": 4000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3730516158,
@@ -16005,7 +16074,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 3300
+          "capacity_mah": 3300,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5618904614,
@@ -16204,7 +16274,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4000
+          "capacity_mah": 4000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7848808820,
@@ -16403,7 +16474,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4500
+          "capacity_mah": 4500,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 11444312581,
@@ -16612,7 +16684,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4500
+          "capacity_mah": 4500,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 11444312798,
@@ -16801,7 +16874,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7858644510,
@@ -17135,7 +17209,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4300
+          "capacity_mah": 4300,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5640384813,
@@ -17459,7 +17534,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4000
+          "capacity_mah": 4000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 2898428388,
@@ -17588,7 +17664,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4000
+          "capacity_mah": 4000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5591204296,
@@ -17837,7 +17914,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 6000
+          "capacity_mah": 6000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7439172242,
@@ -18021,7 +18099,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 6000
+          "capacity_mah": 6000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7432580846,
@@ -18215,7 +18294,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4000
+          "capacity_mah": 4000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 4034588593,
@@ -18334,7 +18414,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 5000
+          "capacity_mah": 5000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3837004642,
@@ -18608,7 +18689,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 4400
+          "capacity_mah": 4400,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 5580296124,
@@ -18842,7 +18924,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 4400
+          "capacity_mah": 4400,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7528380321,
@@ -19091,7 +19174,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-poly",
-          "capacity_mah": 4700
+          "capacity_mah": 4700,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7784640183,
@@ -19345,7 +19429,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4000
+          "capacity_mah": 4000,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 3861784103,
@@ -19709,7 +19794,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4500
+          "capacity_mah": 4500,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 7432576265,
@@ -19963,7 +20049,8 @@
       "hardware_features": {
         "battery": {
           "technology": "Li-ion",
-          "capacity_mah": 4700
+          "capacity_mah": 4700,
+          "capacity_source": "verified"
         },
         "memory": {
           "total_bytes": 11531004476,

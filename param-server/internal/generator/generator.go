@@ -15,10 +15,10 @@ import (
 
 // Generator 参数生成器
 type Generator struct {
-	profiles []model.Profile
+	profiles  []model.Profile
 	countries map[string]model.Country
-	store    *store.Store
-	rng      *rand.Rand
+	store     *store.Store
+	rng       *rand.Rand
 }
 
 // New 创建生成器
@@ -69,10 +69,10 @@ func (g *Generator) ProfileCount() int {
 
 // GenerateOption 生成选项
 type GenerateOption struct {
-	ProfileID string  // 指定机型 ID，空则随机
-	Country   string  // 国家 ISO 码，空则默认 us
-	IssuedTo  string  // 下发目标（设备序列号或备注）
-	MaxRetry  int     // 查重失败重试次数，默认 3
+	ProfileID string   // 指定机型 ID，空则随机
+	Country   string   // 国家 ISO 码，空则默认 us
+	IssuedTo  string   // 下发目标（设备序列号或备注）
+	MaxRetry  int      // 查重失败重试次数，默认 3
 	Latitude  *float64 // 指定纬度，nil 则在国家坐标范围内随机
 	Longitude *float64 // 指定经度，nil 则在国家坐标范围内随机
 }
@@ -285,15 +285,16 @@ func (g *Generator) generateOnce(profile model.Profile, country model.Country) (
 		AndroidID: androidID,
 
 		// Hardware features
-		BatteryTechnology:  profile.HardwareFeatures.Battery.Technology,
-		BatteryCapacityMah: numToInt(profile.HardwareFeatures.Battery.CapacityMah),
-		MemoryTotalGB:      numToFloat(profile.HardwareFeatures.Memory.TotalGB),
-		DataBlockTotalGB:   numToFloat(profile.HardwareFeatures.DataBlock.TotalGB),
-		BootTime:           time.Now().Unix() - int64(g.rng.Intn(86400)),
-		Rotation:           0,
-		MockLocation:       false,
-		KernelQEMU:         false,
-		VMNativeBridge:     false,
+		BatteryTechnology:     profile.HardwareFeatures.Battery.Technology,
+		BatteryCapacityMah:    numToInt(profile.HardwareFeatures.Battery.CapacityMah),
+		BatteryCapacitySource: profile.HardwareFeatures.Battery.CapacitySource,
+		MemoryTotalGB:         numToFloat(profile.HardwareFeatures.Memory.TotalGB),
+		DataBlockTotalGB:      numToFloat(profile.HardwareFeatures.DataBlock.TotalGB),
+		BootTime:              time.Now().Unix() - int64(g.rng.Intn(86400)),
+		Rotation:              0,
+		MockLocation:          false,
+		KernelQEMU:            false,
+		VMNativeBridge:        false,
 	}
 	return p, nil
 }
