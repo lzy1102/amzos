@@ -268,29 +268,26 @@ public final class SpoofApiHandler implements HttpHandler {
             }
         }
 
-        // 5. Play Integrity 拦截（可选）
-        JSONObject integrity = req.optJSONObject("integrity");
-        if (integrity != null) {
-            int override = integrity.optInt("override", 0);
-            SystemProperties.set("persist.spoof.integrity_override", String.valueOf(override));
-        }
-
-        // 6. Play Integrity 网络层拦截（可选）
-        JSONObject netIntercept = req.optJSONObject("netIntercept");
-        if (netIntercept != null) {
-            boolean enabled = netIntercept.optBoolean("enabled", false);
+        // 5. Play Integrity 拦截（一个字段控制全部四层）
+        // integrityLevel:
+        //   0 = 关闭
+        //   1 = 标准（①② binder + SDK hook），适合电商/社交
+        //   2 = 增强（①②③ + Java 网络拦截），适合支付 App
+        //   3 = 最大（①②③④ + native 网络拦截），适合加固支付 App（默认推荐）
+        int integrityLevel = req.optInt("integrityLevel", 0);
+        if (integrityLevel > 0 || req.has("integrityLevel")) {
+            // 根据一个 level 自动设置所有子开关
+            // level >= 1: 开启 ①② binder + SDK hook
+            SystemProperties.set("persist.spoof.integrity_override",
+                    integrityLevel >= 1 ? "1" : "0");
+            // level >= 2: 开启 ③ Java 网络拦截
             SystemProperties.set("persist.spoof.integrity_net_intercept",
-                    enabled ? "1" : "0");
-        }
-
-        // 7. Play Integrity native 层网络拦截（可选，应对加固 App）
-        JSONObject nativeNetIntercept = req.optJSONObject("nativeNetIntercept");
-        if (nativeNetIntercept != null) {
-            boolean enabled = nativeNetIntercept.optBoolean("enabled", false);
+                    integrityLevel >= 2 ? "1" : "0");
+            // level >= 3: 开启 ④ native 网络拦截
+            boolean nativeOn = integrityLevel >= 3;
             SystemProperties.set("persist.spoof.integrity_native_intercept",
-                    enabled ? "1" : "0");
-            // 初始化 native 拦截引擎
-            if (enabled) {
+                    nativeOn ? "1" : "0");
+            if (nativeOn) {
                 try {
                     com.android.server.spoof.IntegrityNetInterceptor
                             .nativeInitNativeIntercept();
@@ -309,9 +306,7 @@ public final class SpoofApiHandler implements HttpHandler {
         resp.put("keystore", keystore != null);
         resp.put("sensor", sensor != null);
         resp.put("locale", locale != null);
-        resp.put("integrity", integrity != null);
-        resp.put("netIntercept", netIntercept != null);
-        resp.put("nativeNetIntercept", nativeNetIntercept != null);
+        resp.put("integrityLevel", integrityLevel);
         sendJson(exchange, 200, resp.toString());
     }
 

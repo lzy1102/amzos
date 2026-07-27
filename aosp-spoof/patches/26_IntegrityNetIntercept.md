@@ -365,23 +365,16 @@ curl -X POST http://<device-ip>:8765/create -d '{
 ## 验证
 
 ```bash
-# 1. 启用四层拦截
-adb shell setprop persist.spoof.integrity_override 1              # ①②
-adb shell setprop persist.spoof.integrity_net_intercept 1         # ③
-adb shell setprop persist.spoof.integrity_native_intercept 1      # ④
-
-# 2. 或通过 /create 接口一次性配置
+# 1. 通过 /create 接口一次性配置（一个字段搞定）
 curl -X POST http://<device-ip>:8765/create -d '{
   "overrides": {...},
-  "integrity": {"override": 1},
-  "netIntercept": {"enabled": true},
-  "nativeNetIntercept": {"enabled": true}
+  "integrityLevel": 3
 }'
 
-# 3. 推送 per-App 模板（可选，针对特定 App）
+# 2. 推送 per-App 模板（可选，针对特定 App）
 adb push net_templates.json /persist/spoof/net_templates.json
 
-# 4. 日志确认
+# 3. 日志确认
 adb logcat -s SpoofIntegrity SpoofIntegrityCls SpoofNetInt SpoofNetIntNat
 # → intercepted Play Integrity bind for com.paypay.app
 # → hooking token method: IntegrityTokenResponse.token
@@ -390,8 +383,8 @@ adb logcat -s SpoofIntegrity SpoofIntegrityCls SpoofNetInt SpoofNetIntNat
 # → injected forged response via SSL_read()
 # → using per-App template for com.paypay.app
 
-# 5. 关闭 native 拦截（仅用 Java 层）
-adb shell setprop persist.spoof.integrity_native_intercept 0
+# 4. 关闭（level=0）
+curl -X POST http://<device-ip>:8765/create -d '{"integrityLevel": 0}'
 ```
 
 ## 适用场景
@@ -412,18 +405,23 @@ adb shell setprop persist.spoof.integrity_native_intercept 0
 
 ## /create 接口扩展
 
-`/create` 现支持 `netIntercept` 和 `nativeNetIntercept` 字段：
+`/create` 用一个 `integrityLevel` 字段控制全部四层，自动按需开启：
 
 ```bash
 curl -X POST http://<device-ip>:8765/create -d '{
   "ro.product.model": "Pixel 7",
   "imei": "...",
   ...75 个字段...,
-  "integrity": {"override": 1},
-  "netIntercept": {"enabled": true},
-  "nativeNetIntercept": {"enabled": true}
+  "integrityLevel": 3
 }'
 ```
+
+| integrityLevel | 启用的层 | 适用场景 |
+|---------------|---------|---------|
+| `0` | 全关 | 不拦截 |
+| `1` | ①② binder + SDK hook | 电商/社交 |
+| `2` | ①②③ + Java 网络拦截 | 支付 App |
+| `3` | ①②③④ + native 网络拦截 | 加固支付 App（推荐默认） |
 
 完整字段：
 
@@ -433,9 +431,7 @@ curl -X POST http://<device-ip>:8765/create -d '{
 | `keystore` | ❌ | KeyStore 开关 |
 | `sensor` | ❌ | 传感器模拟 |
 | `locale` | ❌ | 时区/语言 |
-| `integrity` | ❌ | Play Integrity 拦截（`{"override":1}` STRONG） |
-| `netIntercept` | ❌ | Java 网络层拦截（`{"enabled":true}`） |
-| `nativeNetIntercept` | ❌ | native 网络层拦截（`{"enabled":true}`，应对加固 App） |
+| `integrityLevel` | ❌ | Play Integrity 拦截等级（0-3，推荐 3） |
 | `action` | ❌ | `"apply"` 或 `"reset"` |
 
 ## 原因

@@ -443,9 +443,7 @@ curl -s -H "X-API-Key: <key>" \
 | `keystore` | ❌ | KeyStore 开关（首次部署时设置） |
 | `sensor` | ❌ | 传感器模拟模式（5 种：STILL/HANDHELD/WALKING/TILTING/POCKET） |
 | `locale` | ❌ | 时区/语言（与经纬度匹配） |
-| `integrity` | ❌ | Play Integrity 拦截（`{"override":1}` STRONG / `{"override":2}` BASIC / `{"override":0}` 关闭） |
-| `netIntercept` | ❌ | Java 网络层拦截（`{"enabled":true}` 拦截 App 后端的 Play Integrity 验证请求） |
-| `nativeNetIntercept` | ❌ | native 网络层拦截（`{"enabled":true}` 应对加固 App 的 native 网络请求） |
+| `integrityLevel` | ❌ | Play Integrity 拦截等级：`0`=关闭 / `1`=标准(电商) / `2`=增强(支付) / `3`=最大(加固支付，推荐) |
 | `action` | ❌ | `"apply"`（默认）或 `"reset"`（清空所有覆盖） |
 
 ### 7.3 完整工作流
@@ -462,10 +460,10 @@ curl -s -H "X-API-Key: <server-key>" \
     http://<device-ip>:8765/create -d @-
 # → {"ok":true,"action":"apply","overrideCount":75}
 
-# ---- 如需附加 keystore/sensor/locale，用结构化格式 ----
+# ---- 如需附加 keystore/sensor/integrityLevel，用结构化格式 ----
 # PARAMS=$(curl -s -H "X-API-Key: <server-key>" \
 #     "http://<param-server>:8000/api/v1/profiles/random?country=us&lat=37.7749&lon=-122.4194")
-# jq -n --argjson p "$PARAMS" '{overrides:$p, keystore:{dump:true,intercept:true}, sensor:{enabled:true,mode:"WALKING"}, locale:{timezone:"America/Los_Angeles",language:"en",country:"US"}}' \
+# jq -n --argjson p "$PARAMS" '{overrides:$p, keystore:{dump:true,intercept:true}, sensor:{enabled:true,mode:"WALKING"}, integrityLevel:3, locale:{timezone:"America/Los_Angeles",language:"en",country:"US"}}' \
 #   | curl -X POST -H "Content-Type: application/json" http://<device-ip>:8765/create -d @-
 
 # 3. 备份环境（登录 App 后执行）
