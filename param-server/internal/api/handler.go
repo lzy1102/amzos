@@ -4,6 +4,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -114,8 +115,23 @@ func (h *Handler) generateRandom(c *gin.Context) {
 		ProfileID: c.Query("profileId"),
 		Country:   c.DefaultQuery("country", "us"),
 		IssuedTo:  c.Query("issuedTo"),
-		IP:        c.Query("ip"), // 优先级最高，通过 mmdb 派生国家/坐标/时区
+		IP:        c.Query("ip"), // 显式 ?ip= 优先级最高
 	}
+
+	// 自动 IP 兜底：未传 ?ip= 时，自动取请求方公网 IP（?autoIP=0 可禁用）
+	// 适用场景：PC 与设备共享同一代理出口，调用方零配置
+	// 不适用场景：PC 与设备代理分离，应显式传 ?ip=<设备代理IP>
+	// 内网/loopback IP 会被跳过，自动回退到 country 参数
+	autoIP := c.DefaultQuery("autoIP", "1")
+	if opt.IP == "" && autoIP == "1" {
+		if clientIP := c.ClientIP(); clientIP != "" {
+			ip := net.ParseIP(strings.TrimSpace(clientIP))
+			if ip != nil && !ip.IsPrivate() && !ip.IsLoopback() && !ip.IsUnspecified() {
+				opt.IP = clientIP
+			}
+		}
+	}
+
 	// 可选经纬度覆盖：lat=37.7749&lon=-122.4194（与 ip 互斥，ip 优先）
 	if latStr := c.Query("lat"); latStr != "" {
 		if lat, err := strconv.ParseFloat(latStr, 64); err == nil {
