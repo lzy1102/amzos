@@ -168,7 +168,8 @@ ulimit -n 4096
 | `frameworks/base/services/core/java/com/android/server/spoof/SpoofManagerService.java` | 同名 | 系统服务 |
 | `frameworks/base/services/core/java/com/android/server/spoof/PlayIntegritySpoofHook.java` | 同名 | Play Integrity binder 拦截 |
 | `frameworks/base/services/core/java/com/android/server/spoof/PlayIntegrityClassHook.java` | 同名 | Play Integrity SDK 类 Hook |
-| `frameworks/base/services/core/java/com/android/server/spoof/IntegrityNetInterceptor.java` | 同名 | Play Integrity 网络层拦截 |
+| `frameworks/base/services/core/java/com/android/server/spoof/IntegrityNetInterceptor.java` | 同名 | Play Integrity 网络层拦截 + per-App 模板 |
+| `frameworks/base/services/core/jni/com_android_server_spof_IntegrityNetInterceptor.cpp` | 同名 | native socket 层拦截（应对加固 App） |
 | `frameworks/base/services/core/java/com/android/server/spoof/SpoofShellCommand.java` | 同名 | cmd spoof 工具 |
 | `frameworks/base/services/core/jni/spoof_jni.cpp` | 同名 | JNI native 库 |
 | `system/etc/spoof/profiles.json` | 同名 | 机型指纹库（12 机型） |
@@ -443,7 +444,8 @@ curl -s -H "X-API-Key: <key>" \
 | `sensor` | ❌ | 传感器模拟模式（5 种：STILL/HANDHELD/WALKING/TILTING/POCKET） |
 | `locale` | ❌ | 时区/语言（与经纬度匹配） |
 | `integrity` | ❌ | Play Integrity 拦截（`{"override":1}` STRONG / `{"override":2}` BASIC / `{"override":0}` 关闭） |
-| `netIntercept` | ❌ | 网络层拦截后端验证（`{"enabled":true}` 拦截 App 后端的 Play Integrity 验证请求） |
+| `netIntercept` | ❌ | Java 网络层拦截（`{"enabled":true}` 拦截 App 后端的 Play Integrity 验证请求） |
+| `nativeNetIntercept` | ❌ | native 网络层拦截（`{"enabled":true}` 应对加固 App 的 native 网络请求） |
 | `action` | ❌ | `"apply"`（默认）或 `"reset"`（清空所有覆盖） |
 
 ### 7.3 完整工作流

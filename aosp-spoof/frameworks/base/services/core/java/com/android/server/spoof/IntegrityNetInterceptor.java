@@ -134,10 +134,92 @@ public class IntegrityNetInterceptor {
         return false;
     }
 
+    // ============ per-App 响应模板 ============
+
+    private static final String TEMPLATE_FILE = "/persist/spoof/net_templates.json";
+    private static volatile String sCachedTemplateJson = null;
+    private static volatile long sTemplateLoadTime = 0;
+    private static final long TEMPLATE_TTL_MS = 60_000;  // 60 秒缓存
+
+    /**
+     * 加载 per-App 模板配置文件。
+     * 文件格式：
+     * {
+     *   "com.paypay.app": {
+     *     "response": "{\"result\":0,\"device_verified\":true}",
+     *     "urlPattern": "paypay\\.com/.*verify"
+     *   }
+     * }
+     */
+    private static String loadTemplates() {
+        long now = System.currentTimeMillis();
+        if (sCachedTemplateJson != null && (now - sTemplateLoadTime) < TEMPLATE_TTL_MS) {
+            return sCachedTemplateJson;  // 用缓存
+        }
+        try {
+            java.io.File f = new java.io.File(TEMPLATE_FILE);
+            if (!f.exists()) {
+                sCachedTemplateJson = null;
+                return null;
+            }
+            byte[] data = new byte[(int) f.length()];
+            try (java.io.FileInputStream fis = new java.io.FileInputStream(f)) {
+                fis.read(data);
+            }
+            sCachedTemplateJson = new String(data, StandardCharsets.UTF_8);
+            sTemplateLoadTime = now;
+            Log.i(TAG, "loaded per-App templates from " + TEMPLATE_FILE);
+            return sCachedTemplateJson;
+        } catch (Exception e) {
+            Log.w(TAG, "load templates failed: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 查找指定包名的 per-App 模板。
+     * 返回该 App 的自定义伪造响应 JSON，找不到返回 null（用通用模板）。
+     */
+    private static String findPerAppTemplate(String packageName) {
+        String json = loadTemplates();
+        if (json == null || packageName == null) return null;
+        try {
+            JSONObject all = new JSONObject(json);
+            JSONObject tpl = all.optJSONObject(packageName);
+            if (tpl != null) {
+                return tpl.optString("response", null);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "parse template failed: " + e.getMessage());
+        }
+        return null;
+    }
+
+    /**
+     * 设置当前 App 包名（App 启动时由 Zygote 调用）。
+     * 同时把 per-App 模板下发给 native 层。
+     */
+    public static void onAppProcessStarted(String packageName) {
+        try {
+            nativeSetCurrentPackage(packageName);
+            String tmpl = findPerAppTemplate(packageName);
+            if (tmpl != null) {
+                nativeSetResponseTemplate(tmpl);
+                Log.i(TAG, "applied per-App template for " + packageName);
+            } else {
+                // 清空 native 模板，用通用响应
+                nativeSetResponseTemplate("");
+            }
+        } catch (UnsatisfiedLinkError e) {
+            // native 层未加载，Java 层仍可用通用模板
+        }
+    }
+
     /**
      * 生成伪造的"验证通过"响应。
      *
-     * 返回通用的 JSON 响应，覆盖大部分 App 后端的验证结果格式：
+     * 优先使用 per-App 模板，找不到用通用响应。
+     * 通用 JSON 覆盖大部分 App 后端的验证结果格式：
      * {
      *   "status": "pass",
      *   "result": "valid",
@@ -152,6 +234,14 @@ public class IntegrityNetInterceptor {
      * @return 伪造的响应体字节数组
      */
     public static byte[] forgeVerificationResponse() {
+        // 优先使用 per-App 模板
+        String perApp = findPerAppTemplate(getCurrentPackage());
+        if (perApp != null && !perApp.isEmpty()) {
+            Log.i(TAG, "using per-App template for " + getCurrentPackage());
+            return perApp.getBytes(StandardCharsets.UTF_8);
+        }
+
+        // 用通用模板
         try {
             JSONObject resp = new JSONObject();
             // 通用状态字段（覆盖不同 App 后端的字段命名）
@@ -181,11 +271,22 @@ public class IntegrityNetInterceptor {
             resp.put("appLicensingVerdict", "LICENSED");
 
             String json = resp.toString();
-            Log.i(TAG, "forged verification response: " + json);
+            Log.i(TAG, "forged verification response (generic): " + json);
             return json.getBytes(StandardCharsets.UTF_8);
         } catch (Exception e) {
             Log.e(TAG, "forge response failed", e);
             return "{\"status\":\"pass\",\"isValid\":true}".getBytes(StandardCharsets.UTF_8);
+        }
+    }
+
+    /**
+     * 获取当前 App 包名（由 onAppProcessStarted 设置）。
+     */
+    private static String getCurrentPackage() {
+        try {
+            return nativeGetCurrentPackage();
+        } catch (UnsatisfiedLinkError e) {
+            return "unknown";
         }
     }
 
@@ -218,4 +319,34 @@ public class IntegrityNetInterceptor {
         }
         return false;
     }
+
+    // ========================================================================
+    // Native 方法声明（实现在 com_android_server_spof_IntegrityNetInterceptor.cpp）
+    // ========================================================================
+
+    /**
+     * 初始化 native 层网络拦截（hook libc 的 send/recv/write 等）。
+     */
+    public static native boolean nativeInitNativeIntercept();
+
+    /**
+     * 设置当前 App 包名（用于 per-App 模板查找）。
+     */
+    public static native void nativeSetCurrentPackage(String packageName);
+
+    /**
+     * 设置 per-App 伪造响应模板。
+     * 传空字符串表示清空模板，用通用响应。
+     */
+    public static native void nativeSetResponseTemplate(String templateJson);
+
+    /**
+     * 获取当前 App 包名。
+     */
+    public static native String nativeGetCurrentPackage();
+
+    /**
+     * 刷新开关状态（属性变更后调用）。
+     */
+    public static native void nativeRefreshState();
 }

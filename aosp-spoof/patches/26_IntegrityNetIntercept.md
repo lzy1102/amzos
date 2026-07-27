@@ -1,11 +1,12 @@
-# 补丁 26：Play Integrity 网络层拦截
+# 补丁 26：Play Integrity 网络层拦截（Java + Native + Per-App 模板）
 
 ## 目标文件
-1. `frameworks/base/services/core/java/com/android/server/spoof/IntegrityNetInterceptor.java`（新增）
-2. `frameworks/base/core/java/android/net/SocketFactory.java` 或 `libcore/ojluni/src/main/java/java/net/SocketImpl.java`（修改）
-3. `frameworks/base/services/core/java/com/android/server/spoof/PlayIntegrityClassHook.java`（新增，SDK 类 Hook）
-4. `frameworks/base/services/core/java/com/android/server/spoof/SpoofApiHandler.java`（追加 net_intercept 字段）
-5. `system/sepolicy/private/spoof_property_contexts`（已有 `persist.spoof.` 通配覆盖）
+1. `frameworks/base/services/core/java/com/android/server/spoof/IntegrityNetInterceptor.java`（新增，Java 层拦截 + per-App 模板）
+2. `frameworks/base/services/core/jni/com_android_server_spof_IntegrityNetInterceptor.cpp`（新增，native 层拦截）
+3. `frameworks/base/core/java/android/net/SocketFactory.java` 或 `libcore/ojluni/src/main/java/java/net/SocketImpl.java`（修改）
+4. `frameworks/base/services/core/java/com/android/server/spoof/PlayIntegrityClassHook.java`（新增，SDK 类 Hook）
+5. `frameworks/base/services/core/java/com/android/server/spoof/SpoofApiHandler.java`（追加 net_intercept / native_net_intercept 字段）
+6. `system/sepolicy/private/spoof_property_contexts`（已有 `persist.spoof.` 通配覆盖）
 
 ## 背景
 
@@ -221,7 +222,186 @@ adb shell setprop persist.spoof.integrity_net_intercept 0
 
 1. **非 HTTP 协议**：gRPC / WebSocket 等协议的验证请求需扩展拦截器。大部分 App 用 HTTPS POST，少数用 gRPC。
 2. **双向验证**：极少数 App 后端会主动通过 Firebase Cloud Messaging 发送验证指令，要求 App 实时响应。这类场景需要额外处理。
-3. **App 加固检测**：部分 App 用 Vkey/Promon 加固，会在 native 层做网络请求（绕过 Java 层 SocketImpl）。需要在 native socket 层（`libc` 的 `connect`/`send`/`recv`）追加拦截。
+
+> **App 加固检测已解决**：native 层拦截（`com_android_server_spof_IntegrityNetInterceptor.cpp`）hook libc 的 `send`/`recv`/`write`/`read` 和 BoringSSL 的 `SSL_write`/`SSL_read`，覆盖 Vkey/Promon 等加固 App 的 native 网络请求。
+
+## 升级：Native Socket 层拦截（应对加固 App）
+
+### 背景
+
+部分支付 App（PayPay 用 Vkey，部分银行 App 用 Promon/Arxan 加固）在 C++ 层直接调用 libc 网络函数，绕过 Java 层的 `SocketImpl`。Java 层拦截对这类 App 无效。
+
+### 新增文件
+
+`frameworks/base/services/core/jni/com_android_server_spof_IntegrityNetInterceptor.cpp`
+
+### Hook 的函数
+
+| 层 | 函数 | 作用 |
+|----|------|------|
+| libc | `send` / `sendto` | 拦截发送，识别 Play Integrity 请求 |
+| libc | `write` | 兜底拦截发送 |
+| libc | `recv` / `recvfrom` / `read` | 返回伪造响应 |
+| BoringSSL | `SSL_write` | 拦截 HTTPS 加密发送 |
+| BoringSSL | `SSL_read` | 返回伪造 HTTPS 响应 |
+
+### 工作流程
+
+```
+加固 App 调用 native SSL_write(token + verify URL)
+    ↓
+hooked_SSL_write 拦截 → 识别为 Play Integrity 请求 → 标记 fd
+    ↓
+不真正发送，返回成功
+    ↓
+加固 App 调用 native SSL_read() 等待响应
+    ↓
+hooked_SSL_read 检测到 fd 已标记 → 返回伪造的"验证通过"响应
+```
+
+### 开关
+
+`persist.spoof.integrity_native_intercept`
+- `0` = 关闭（默认）
+- `1` = 开启
+
+### 编译
+
+在 `frameworks/base/services/core/jni/Android.bp` 注册：
+
+```bp
+cc_library_static {
+    name: "libspoof_net_intercept",
+    srcs: ["com_android_server_spof_IntegrityNetInterceptor.cpp"],
+    shared_libs: ["liblog", "libdl"],
+    cflags: ["-Wall", "-Werror"],
+}
+```
+
+在 `frameworks/base/services/core/jni/onload.cpp` 注册 JNI：
+
+```cpp
+extern int register_com_android_server_spof_IntegrityNetInterceptor(JNIEnv* env);
+// 在 JNI_OnLoad 中调用
+```
+
+## 升级：Per-App 响应模板（应对不同后端格式）
+
+### 背景
+
+不同 App 后端的"验证通过"响应格式不同。通用模板覆盖了常见字段，但不保证 100% 匹配。通过 per-App 模板可以为每个 App 配置精确的响应格式。
+
+### 配置文件
+
+`/persist/spoof/net_templates.json`
+
+```json
+{
+  "com.paypay.app": {
+    "response": "{\"result\":0,\"device_verified\":true,\"risk_level\":\"low\"}",
+    "urlPattern": "paypay\\.com/.*verify"
+  },
+  "com.paypal.android": {
+    "response": "{\"status\":\"success\",\"integrity\":\"PASS\",\"score\":0}",
+    "urlPattern": "paypal\\.com/.*integrity"
+  },
+  "com.amazon.mShop.android.shopping": {
+    "response": "{\"verificationStatus\":\"VERIFIED\",\"deviceIntegrity\":\"STRONG\"}",
+    "urlPattern": "amazon\\.com/.*device.*verify"
+  }
+}
+```
+
+### 工作流程
+
+```
+App 进程启动 → Zygote fork → onAppProcessStarted(packageName)
+    ↓
+查找 /persist/spoof/net_templates.json 中该包名的模板
+    ↓
+有模板 → 下发给 native 层（nativeSetResponseTemplate）
+无模板 → 用通用 JSON 响应
+    ↓
+网络拦截时，按当前 App 的模板返回伪造响应
+```
+
+### 配置管理
+
+通过 ADB 或 `/create` 接口推送模板：
+
+```bash
+# 推送 per-App 模板
+adb push net_templates.json /persist/spoof/net_templates.json
+
+# 或通过 HTTP API（将模板写入设备文件）
+curl -X POST http://<device-ip>:8765/create -d '{
+  "overrides": {...},
+  "integrity": {"override": 1},
+  "netIntercept": {"enabled": true},
+  "nativeNetIntercept": {"enabled": true}
+}'
+```
+
+模板文件 60 秒自动刷新缓存，修改后无需重启。
+
+## 四层防御体系（完整版）
+
+```
+① Binder 层拦截（Patch 25 - PlayIntegritySpoofHook）
+   App → bindService → 拦截 → 伪造 binder → 伪造 token
+
+② SDK 类 Hook（Patch 25 - PlayIntegrityClassHook）
+   App → IntegrityTokenResponse.token() → hook → 伪造 token
+
+③ Java 网络层拦截（Patch 26 - IntegrityNetInterceptor）
+   App → SocketImpl.write → 拦截 → 伪造"验证通过"响应
+
+④ Native 网络层拦截（Patch 26 - IntegrityNetInterceptorNative.cpp）
+   加固 App → SSL_write/SSL_read → hook → 伪造"验证通过"响应
+```
+
+四层互为补充，覆盖从 token 获取到后端验证的全链路，支持普通 App 和加固 App。
+
+## 验证
+
+```bash
+# 1. 启用四层拦截
+adb shell setprop persist.spoof.integrity_override 1              # ①②
+adb shell setprop persist.spoof.integrity_net_intercept 1         # ③
+adb shell setprop persist.spoof.integrity_native_intercept 1      # ④
+
+# 2. 或通过 /create 接口一次性配置
+curl -X POST http://<device-ip>:8765/create -d '{
+  "overrides": {...},
+  "integrity": {"override": 1},
+  "netIntercept": {"enabled": true},
+  "nativeNetIntercept": {"enabled": true}
+}'
+
+# 3. 推送 per-App 模板（可选，针对特定 App）
+adb push net_templates.json /persist/spoof/net_templates.json
+
+# 4. 日志确认
+adb logcat -s SpoofIntegrity SpoofIntegrityCls SpoofNetInt SpoofNetIntNat
+# → intercepted Play Integrity bind for com.paypay.app
+# → hooking token method: IntegrityTokenResponse.token
+# → matched: JWS in body + keyword in URL
+# → intercepted native SSL_write(), Play Integrity request
+# → injected forged response via SSL_read()
+# → using per-App template for com.paypay.app
+
+# 5. 关闭 native 拦截（仅用 Java 层）
+adb shell setprop persist.spoof.integrity_native_intercept 0
+```
+
+## 适用场景
+
+| 场景 | ①② binder+SDK | ③ Java 网络层 | ④ native 网络层 | per-App 模板 | 结果 |
+|------|-------------|-------------|---------------|-------------|------|
+| 电商 App（客户端验证） | ✅ | 不需要 | 不需要 | 不需要 | 通过 |
+| 支付 App（HTTP 服务端验证） | ✅ | ✅ | 不需要 | 视情况 | 通过 |
+| 加固支付 App（native 网络） | ✅ | ⚠️ 绕过 | ✅ | 视情况 | 通过 |
+| 银行 App（加固 + 严格验证） | ✅ | ⚠️ 绕过 | ✅ | ✅ | 大概率通过 |
 
 ## 与其他补丁的协作
 
@@ -232,7 +412,7 @@ adb shell setprop persist.spoof.integrity_net_intercept 0
 
 ## /create 接口扩展
 
-`/create` 现支持 `netIntercept` 字段：
+`/create` 现支持 `netIntercept` 和 `nativeNetIntercept` 字段：
 
 ```bash
 curl -X POST http://<device-ip>:8765/create -d '{
@@ -240,7 +420,8 @@ curl -X POST http://<device-ip>:8765/create -d '{
   "imei": "...",
   ...75 个字段...,
   "integrity": {"override": 1},
-  "netIntercept": {"enabled": true}
+  "netIntercept": {"enabled": true},
+  "nativeNetIntercept": {"enabled": true}
 }'
 ```
 
@@ -253,7 +434,8 @@ curl -X POST http://<device-ip>:8765/create -d '{
 | `sensor` | ❌ | 传感器模拟 |
 | `locale` | ❌ | 时区/语言 |
 | `integrity` | ❌ | Play Integrity 拦截（`{"override":1}` STRONG） |
-| `netIntercept` | ❌ | 网络层拦截（`{"enabled":true}` 拦截后端验证） |
+| `netIntercept` | ❌ | Java 网络层拦截（`{"enabled":true}`） |
+| `nativeNetIntercept` | ❌ | native 网络层拦截（`{"enabled":true}`，应对加固 App） |
 | `action` | ❌ | `"apply"` 或 `"reset"` |
 
 ## 原因

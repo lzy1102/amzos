@@ -283,6 +283,25 @@ public final class SpoofApiHandler implements HttpHandler {
                     enabled ? "1" : "0");
         }
 
+        // 7. Play Integrity native 层网络拦截（可选，应对加固 App）
+        JSONObject nativeNetIntercept = req.optJSONObject("nativeNetIntercept");
+        if (nativeNetIntercept != null) {
+            boolean enabled = nativeNetIntercept.optBoolean("enabled", false);
+            SystemProperties.set("persist.spoof.integrity_native_intercept",
+                    enabled ? "1" : "0");
+            // 初始化 native 拦截引擎
+            if (enabled) {
+                try {
+                    com.android.server.spoof.IntegrityNetInterceptor
+                            .nativeInitNativeIntercept();
+                    com.android.server.spoof.IntegrityNetInterceptor
+                            .nativeRefreshState();
+                } catch (UnsatisfiedLinkError e) {
+                    // native 库未加载，跳过
+                }
+            }
+        }
+
         JSONObject resp = new JSONObject();
         resp.put("ok", true);
         resp.put("action", "apply");
@@ -292,6 +311,7 @@ public final class SpoofApiHandler implements HttpHandler {
         resp.put("locale", locale != null);
         resp.put("integrity", integrity != null);
         resp.put("netIntercept", netIntercept != null);
+        resp.put("nativeNetIntercept", nativeNetIntercept != null);
         sendJson(exchange, 200, resp.toString());
     }
 
