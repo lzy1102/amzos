@@ -1,10 +1,12 @@
-# 补丁 25：Play Integrity API 框架层拦截
+# 补丁 25：Play Integrity API 拦截（Binder 层 + SDK 类 Hook）
 
 ## 目标文件
-1. `frameworks/base/services/core/java/com/android/server/spoof/PlayIntegritySpoofHook.java`（新增）
-2. `frameworks/base/core/java/android/app/ContextImpl.java`（修改 bindServiceCommon）
-3. `frameworks/base/services/core/java/com/android/server/spoof/SpoofApiHandler.java`（追加 /create 的 integrity 字段）
-4. `system/sepolicy/private/spoof_property_contexts`（追加 integrity_override 属性）
+1. `frameworks/base/services/core/java/com/android/server/spoof/PlayIntegritySpoofHook.java`（新增，binder 拦截）
+2. `frameworks/base/services/core/java/com/android/server/spoof/PlayIntegrityClassHook.java`（新增，SDK 类 Hook）
+3. `frameworks/base/core/java/android/app/ContextImpl.java`（修改 bindServiceCommon）
+4. `frameworks/base/core/java/com/android/internal/os/ZygoteInit.java`（修改，注入 class hook）
+5. `frameworks/base/services/core/java/com/android/server/spoof/SpoofApiHandler.java`（追加 /create 的 integrity 字段）
+6. `system/sepolicy/private/spoof_property_contexts`（已有 `persist.spoof.` 通配覆盖）
 
 ## 背景
 
@@ -310,3 +312,63 @@ curl -X POST http://<device-ip>:8765/create -d '{
 ## 原因
 
 Play Integrity STRONG 的根本防线是 Google 服务端的证书链签名验证。在硬件层（Keymaster HAL）无法绕过，因为我们没有 Google 的私钥。但 Play Integrity SDK 是运行在 App 进程内的普通 Java 代码，它通过 `Context.bindService()` 与 GMS 通信——这个调用经过 AOSP 框架层。在框架层拦截，App 永远不会接触 GMS，也就没有 Google 验证环节。这是"系统级 Xposed"的优势：我们控制框架代码，可以在任何 API 调用路径上注入拦截逻辑。
+
+## 升级：SDK 类 Hook（不需要逆向任何 App）
+
+### 背景
+
+Binder 拦截（`PlayIntegritySpoofHook`）依赖 `ContextImpl.bindServiceCommon`，但部分 SDK 版本可能用 inline binder 调用绕过 `bindService`。为此新增 SDK 类 Hook（`PlayIntegrityClassHook`），直接 hook Play Integrity SDK 的固定类。
+
+### 为什么不需要逆向
+
+所有 App 共用同一个 Play Integrity SDK，类名固定公开：
+
+```
+com.google.android.play.core.integrity.IntegrityManager
+com.google.android.play.core.integrity.IntegrityManagerFactory
+com.google.android.play.core.integrity.IntegrityTokenResponse
+com.google.android.play.core.integrity.StandardIntegrityManager
+com.google.android.play.core.integrity.StandardIntegrityManagerFactory
+```
+
+Hook 这些类一次，覆盖所有 App。不需要知道每个 App 的业务代码。
+
+### Hook 策略
+
+| SDK 类 | Hook 方法 | 效果 |
+|--------|---------|------|
+| `IntegrityManagerFactory` | `create` / `newInstance` | 返回 null，触发 binder fallback |
+| `IntegrityTokenResponse` | `token` / `getToken` | 返回伪造 JWS token |
+| `StandardIntegrityManager` | `requestToken` | 返回伪造 token |
+
+### 注入点
+
+在 `ZygoteInit.java` 的 `forkAndSpecialize` 后（App 进程启动时），注册 ClassLoader 回调：
+
+```java
+// ZygoteInit 修改
+if (PlayIntegrityClassHook.isEnabled()) {
+    PlayIntegrityClassHook.nativeInitHookEngine();
+    // 注册 ClassLoader 钩子，SDK 类加载时自动 hook
+    ClassLoader.getSystemClassLoader().addClassLoaderInterceptor(
+        cls -> PlayIntegrityClassHook.onClassLoaded(cls));
+}
+```
+
+## 三层防御体系
+
+```
+① Binder 层拦截（PlayIntegritySpoofHook）
+   App → bindService(Play Integrity) → 拦截 → 伪造 binder → 伪造 token
+   解决：服务绑定环节
+
+② SDK 类 Hook（PlayIntegrityClassHook）
+   App → IntegrityTokenResponse.token() → hook → 返回伪造 token
+   解决：兜底，确保 token 一定是伪造的
+
+③ 网络层拦截（Patch 26: IntegrityNetInterceptor）
+   App → POST 后端验证 → 拦截 → 返回伪造"验证通过"响应
+   解决：App 后端验证环节
+```
+
+三层互为补充，覆盖从 token 获取到后端验证的全链路。详见 [Patch 26](26_IntegrityNetIntercept.md)。

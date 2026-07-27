@@ -275,6 +275,14 @@ public final class SpoofApiHandler implements HttpHandler {
             SystemProperties.set("persist.spoof.integrity_override", String.valueOf(override));
         }
 
+        // 6. Play Integrity 网络层拦截（可选）
+        JSONObject netIntercept = req.optJSONObject("netIntercept");
+        if (netIntercept != null) {
+            boolean enabled = netIntercept.optBoolean("enabled", false);
+            SystemProperties.set("persist.spoof.integrity_net_intercept",
+                    enabled ? "1" : "0");
+        }
+
         JSONObject resp = new JSONObject();
         resp.put("ok", true);
         resp.put("action", "apply");
@@ -283,6 +291,7 @@ public final class SpoofApiHandler implements HttpHandler {
         resp.put("sensor", sensor != null);
         resp.put("locale", locale != null);
         resp.put("integrity", integrity != null);
+        resp.put("netIntercept", netIntercept != null);
         sendJson(exchange, 200, resp.toString());
     }
 
