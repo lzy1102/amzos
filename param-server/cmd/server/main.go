@@ -11,6 +11,7 @@ import (
 
 	"param-server/internal/api"
 	"param-server/internal/generator"
+	"param-server/internal/geoip"
 	"param-server/internal/model"
 	"param-server/internal/store"
 )
@@ -22,6 +23,7 @@ func main() {
 		profilesPath = flag.String("profiles", "data/profiles-database.json", "profiles database path")
 		countriesPath = flag.String("countries", "data/countries.json", "countries database path")
 		dbPath     = flag.String("db", "data/issued.db", "sqlite database path")
+		mmdbPath   = flag.String("mmdb", "", "MaxMind GeoLite2-City.mmdb path (optional, enables IP-based geo derivation)")
 	)
 	flag.Parse()
 
@@ -30,6 +32,9 @@ func main() {
 	}
 	if *apiKey == "" {
 		log.Fatal("api key required: use -api-key or PARAM_SERVER_API_KEY env")
+	}
+	if *mmdbPath == "" {
+		*mmdbPath = os.Getenv("GEOLITE2_PATH") // 兼容环境变量
 	}
 
 	// 加载机型指纹库
@@ -53,8 +58,26 @@ func main() {
 	}
 	defer s.Close()
 
+	// 加载 GeoLite2 mmdb（可选，未配置则禁用 IP 派生，回退到 country 参数）
+	var geo *geoip.Lookup
+	if *mmdbPath != "" {
+		geo, err = geoip.New(*mmdbPath)
+		if err != nil {
+			log.Printf("warning: load mmdb failed: %v (IP-based geo disabled, fallback to country param)", err)
+			geo = nil
+		} else {
+			log.Printf("loaded mmdb from %s (IP-based geo enabled)", *mmdbPath)
+			if geo.Expired() {
+				log.Printf("warning: mmdb file is older than 90 days, consider updating from MaxMind")
+			}
+		}
+	} else {
+		log.Printf("mmdb path not set (-mmdb or GEOLITE2_PATH), IP-based geo disabled")
+	}
+	defer geo.Close()
+
 	// 创建生成器
-	gen := generator.New(profiles, countries, s)
+	gen := generator.New(profiles, countries, s, geo)
 
 	// 从 SQLite 灌回之前采集 App 上传过的 profile，避免重启后丢失
 	if uploaded, err := s.ListUploadedProfiles(); err != nil {

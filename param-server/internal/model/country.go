@@ -8,7 +8,9 @@ type Country struct {
 	LatMax       float64 `json:"lat_max"`
 	LonMin       float64 `json:"lon_min"`       // 经度范围最小值
 	LonMax       float64 `json:"lon_max"`
-	Timezone     string  `json:"timezone"`      // IANA 时区（Asia/Shanghai）
+	Timezone     string  `json:"timezone"`      // IANA 时区（Asia/Shanghai）—— 兜底用，IP 查询时优先用 mmdb 返回的精确时区
+	Language     string  `json:"language"`      // 主要语言代码（en/zh/ja/ko/de/fr/...）
+	LocaleCountry string `json:"locale_country"` // Locale 国家码（大写，US/CN/JP/...）
 	Operators    []Operator `json:"operators"`
 }
 

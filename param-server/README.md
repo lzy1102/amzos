@@ -5,9 +5,10 @@
 ## 特性
 
 - **135 机型指纹库**：来自 AOSP 源码 + MongoDB 真机采集数据集
-- **75 项参数生成**：Build / 硬件 / CPU / SIM / 网络 / WiFi / 蓝牙 / 位置 / ANDROID_ID
+- **78 项参数生成**：Build / 硬件 / CPU / SIM / 网络 / WiFi / 蓝牙 / 位置 / ANDROID_ID / GAID / 时区 / 语言
 - **8 条自洽约束**：SIM 国家=网络国家、serialno=boot.serialno、fingerprint 含 brand/device 等
-- **全局唯一性**：SQLite 永久记录已下发的 serialno/IMEI/android_id/wifi_mac
+- **代理 IP 派生地理参数**：传入 `?ip=1.2.3.4`，自动通过 GeoLite2-City.mmdb 派生国家/坐标/时区/语言
+- **全局唯一性**：SQLite 永久记录已下发的 serialno/IMEI/android_id/wifi_mac/gaid
 - **APIKey 认证**：所有接口需 `X-API-Key` 头
 - **采集 App 上传**：支持真机采集 App 通过 HTTP 推送新机型，运行时即时生效
 - **单二进制部署**：Go 编译，无运行时依赖，Docker Compose 一键部署
@@ -18,7 +19,7 @@
 
 ### 1.1 Docker Compose 部署（推荐生产环境）
 
-`docker-compose.yml` 已内置持久化卷、健康检查、自动重启。
+`docker-compose.yml` 已内置持久化卷、健康检查、自动重启、mmdb 挂载。
 
 ```bash
 # 1. 进入项目目录
@@ -29,16 +30,23 @@ cp .env.example .env
 # 编辑 .env，将 change-me-in-production 改成强随机字符串
 # 例如：PARAM_SERVER_API_KEY=sk-9f3c2a8b7e1d4c5f
 
-# 3. 启动服务
+# 3. （可选）下载 GeoLite2-City.mmdb 启用 IP 派生
+#    注册免费 MaxMind 账号：https://www.maxmind.com/en/geolite2/signup
+#    下载 GeoLite2-City 二进制格式（.mmdb），放到 data/ 目录
+cp /path/to/GeoLite2-City.mmdb data/
+
+# 4. 启动服务
 docker compose up -d --build
 
-# 4. 查看状态
+# 5. 查看状态
 docker compose ps
 docker compose logs -f param-server
 
-# 5. 健康检查（应返回 {"status":"ok",...}）
+# 6. 健康检查（应返回 {"status":"ok",...}）
 curl http://localhost:8000/api/v1/health
 ```
+
+**未挂载 mmdb 时**：`-mmdb` 路径不存在的文件被忽略，`?ip=` 参数自动回退到 `country`，不影响其他功能。
 
 **持久化说明：**
 - Docker 卷 `param-data` 挂载到 `/app/data`
@@ -75,20 +83,21 @@ docker run -d \
 # 编译（跨平台：Linux/Windows/macOS）
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o param-server ./cmd/server
 
-# 运行
+# 运行（mmdb 可选，未指定则禁用 IP 派生）
 ./param-server \
   -addr=:8000 \
   -api-key="your-secret-key" \
   -profiles=data/profiles-database.json \
   -countries=data/countries.json \
-  -db=data/issued.db
+  -db=data/issued.db \
+  -mmdb=data/GeoLite2-City.mmdb
 ```
 
 ### 1.4 本地开发
 
 ```bash
 go mod tidy
-go run ./cmd/server -api-key="dev-key"
+go run ./cmd/server -api-key="dev-key" -mmdb=data/GeoLite2-City.mmdb
 ```
 
 ### 1.5 配置参数
@@ -100,6 +109,7 @@ go run ./cmd/server -api-key="dev-key"
 | `-profiles` | - | `data/profiles-database.json` | 机型库路径 |
 | `-countries` | - | `data/countries.json` | 国家库路径 |
 | `-db` | - | `data/issued.db` | SQLite 路径 |
+| `-mmdb` | `GEOLITE2_PATH` | 空 | GeoLite2-City.mmdb 路径，启用 IP 派生 |
 
 ---
 
@@ -112,7 +122,7 @@ go run ./cmd/server -api-key="dev-key"
 | GET | `/api/v1/health` | 健康检查 |
 | GET | `/api/v1/models` | 列出 135 机型 |
 | GET | `/api/v1/countries` | 列出支持的国家 |
-| GET | `/api/v1/profiles/random?country=us&profileId=pixel_6&lat=37.7749&lon=-122.4194` | 生成一套参数（lat/lon 可选，指定经纬度） |
+| GET | `/api/v1/profiles/random?ip=1.2.3.4` | 生成一套参数（支持 ip/lat/lon/country 4 种地理来源） |
 | POST | `/api/v1/profiles/batch` | 批量生成（最多 100 套） |
 | POST | `/api/v1/profiles/upload` | **采集 App 上传新机型** |
 | POST | `/api/v1/validate` | 校验参数集合自洽性 |
@@ -120,28 +130,55 @@ go run ./cmd/server -api-key="dev-key"
 
 ### 2.1 生成一套参数
 
+**地理参数 4 种来源（优先级 `ip` > `lat/lon` > `country`）：**
+
 ```bash
-# 不指定经纬度：在国家坐标范围内随机
+# 方式 A：传代理 IP（推荐，参数与代理出口完全自洽）
+# 自动通过 mmdb 派生：country / lat / lon / timezone / language / locale_country
+curl -H "X-API-Key: your-secret-key" \
+     "http://localhost:8000/api/v1/profiles/random?ip=1.2.3.4"
+
+# 方式 B：指定经纬度（旧金山）
+curl -H "X-API-Key: your-secret-key" \
+     "http://localhost:8000/api/v1/profiles/random?country=us&lat=37.7749&lon=-122.4194"
+
+# 方式 C：仅指定国家（坐标在国家范围内随机）
 curl -H "X-API-Key: your-secret-key" \
      "http://localhost:8000/api/v1/profiles/random?country=us"
 
-# 指定经纬度（旧金山）
+# 方式 D：指定机型 + 国家
 curl -H "X-API-Key: your-secret-key" \
-     "http://localhost:8000/api/v1/profiles/random?country=us&lat=37.7749&lon=-122.4194"
+     "http://localhost:8000/api/v1/profiles/random?country=us&profileId=pixel_6"
 ```
 
-> `lat` / `lon` 均为可选 query 参数。省略时在国家坐标范围内随机；指定后其余参数（SIM/网络/时区）仍按 country 生成，仅经纬度用指定值。
+**响应新增字段（与代理 IP 自洽，调用方零配置）：**
+
+```json
+{
+  "ro.product.model": "Pixel 7",
+  "imei": "...",
+  "gaid": "550e8400-...",
+  "latitude": 37.7749,
+  "longitude": -122.4194,
+  "timezone": "America/Los_Angeles",
+  "language": "en",
+  "locale_country": "US",
+  "simcountryiso": "us",
+  "networkcountryiso": "us",
+  ...
+}
+```
 
 ### 2.2 批量生成 10 套
 
 ```bash
-# 不指定经纬度
+# 同时代理 IP（10 台都用同一出口 IP）
 curl -X POST -H "X-API-Key: your-secret-key" \
      -H "Content-Type: application/json" \
-     -d '{"count": 10, "country": "us", "profileId": "pixel_6"}' \
+     -d '{"count": 10, "ip": "1.2.3.4", "profileId": "pixel_6"}' \
      http://localhost:8000/api/v1/profiles/batch
 
-# 指定经纬度（10 台都用同一坐标）
+# 或指定经纬度
 curl -X POST -H "X-API-Key: your-secret-key" \
      -H "Content-Type: application/json" \
      -d '{"count": 10, "country": "us", "profileId": "pixel_6", "lat": 37.7749, "lon": -122.4194}' \
@@ -295,15 +332,17 @@ param-server/
 ├── internal/
 │   ├── api/handler.go              # HTTP 端点 + APIKey 中间件 + 上传接口
 │   ├── generator/
-│   │   ├── generator.go            # 参数生成核心 + 8 条自洽校验 + 运行时 AddProfile
-│   │   └── id_gen.go               # IMEI/MAC/AndroidID 生成
+│   │   ├── generator.go            # 参数生成核心 + 8 条自洽校验 + IP 派生 + 运行时 AddProfile
+│   │   └── id_gen.go               # IMEI/MAC/AndroidID/GAID 生成
+│   ├── geoip/geoip.go              # GeoLite2 mmdb 加载 + IP 查询（可选模块）
 │   ├── model/                      # 数据结构
 │   └── store/sqlite.go             # SQLite 持久化 + 上传机型 meta 表
 ├── data/
 │   ├── profiles-database.json      # 135 机型指纹库
-│   └── countries.json              # 10 个国家/运营商
+│   ├── countries.json              # 10 个国家/运营商 + 时区/语言
+│   └── GeoLite2-City.mmdb          # MaxMind IP 地理位置库（不入 git，自行下载）
 ├── Dockerfile                      # 多阶段构建
-├── docker-compose.yml              # 一键部署
+├── docker-compose.yml              # 一键部署（含 mmdb 挂载）
 ├── .env.example                    # 环境变量模板
 └── README.md                       # 本文档
 ```

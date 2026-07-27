@@ -7,6 +7,11 @@ param-server.exe
 data/issued.db
 data/issued.db-*
 
+# GeoLite2 mmdb 文件（70MB+，从 MaxMind 官网下载，不入 git）
+# 下载地址：https://dev.maxmind.com/geoip/geolite2-free-geolocation-database
+data/GeoLite2-City.mmdb
+data/*.mmdb
+
 # IDE
 .idea/
 .vscode/

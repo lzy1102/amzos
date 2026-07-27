@@ -203,7 +203,9 @@ public final class SpoofApiHandler implements HttpHandler {
             for (String k : req.keySet()) {
                 if (!"action".equals(k) && !"keystore".equals(k)
                         && !"sensor".equals(k) && !"locale".equals(k)
-                        && !"integrityLevel".equals(k) && !"gaid".equals(k)) {
+                        && !"integrityLevel".equals(k) && !"gaid".equals(k)
+                        && !"timezone".equals(k) && !"language".equals(k)
+                        && !"locale_country".equals(k)) {
                     overrides.put(k, req.get(k));
                 }
             }
@@ -253,20 +255,34 @@ public final class SpoofApiHandler implements HttpHandler {
             }
         }
 
-        // 4. 时区/语言（可选）
+        // 4. 时区/语言/国家码（可选）
+        //    来源优先级：扁平直传（param-server 自动派生）> locale 对象（手动配置）
+        //    param-server 调用 mmdb 后返回 timezone/language/locale_country 三个扁平字段，
+        //    与代理 IP / 坐标完全自洽，调用方零配置。
+        String tz = req.optString("timezone", null);
+        String lang = req.optString("language", null);
+        String localeCountry = req.optString("locale_country", null);
+
         JSONObject locale = req.optJSONObject("locale");
         if (locale != null) {
-            String tz = locale.optString("timezone", null);
-            String lang = locale.optString("language", null);
-            String country = locale.optString("country", null);
-            if (tz != null && !tz.isEmpty()) {
-                SystemProperties.set("persist.sys.timezone", tz);
+            // 结构化 locale 对象（手动覆盖）
+            if (tz == null || tz.isEmpty()) {
+                tz = locale.optString("timezone", null);
             }
-            if (lang != null && !lang.isEmpty()) {
-                String tag = (country != null && !country.isEmpty())
-                        ? lang + "-" + country : lang;
-                SystemProperties.set("persist.sys.locale", tag);
+            if (lang == null || lang.isEmpty()) {
+                lang = locale.optString("language", null);
             }
+            if (localeCountry == null || localeCountry.isEmpty()) {
+                localeCountry = locale.optString("country", null);
+            }
+        }
+        if (tz != null && !tz.isEmpty()) {
+            SystemProperties.set("persist.sys.timezone", tz);
+        }
+        if (lang != null && !lang.isEmpty()) {
+            String tag = (localeCountry != null && !localeCountry.isEmpty())
+                    ? lang + "-" + localeCountry : lang;
+            SystemProperties.set("persist.sys.locale", tag);
         }
 
         // 5. Play Integrity 拦截（一个字段控制全部四层）
@@ -324,7 +340,9 @@ public final class SpoofApiHandler implements HttpHandler {
         resp.put("overrideCount", overrideCount);
         resp.put("keystore", keystore != null);
         resp.put("sensor", sensor != null);
-        resp.put("locale", locale != null);
+        resp.put("locale", (locale != null)
+                || (tz != null && !tz.isEmpty())
+                || (lang != null && !lang.isEmpty()));
         resp.put("integrityLevel", integrityLevel);
         resp.put("gaid", gaid != null);
         sendJson(exchange, 200, resp.toString());

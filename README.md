@@ -19,9 +19,10 @@
 │  ──────────────────  │②上传│  ──────────────────────────────────    │
 │  · 真机/云真机采集   │───▶│  · 135 机型指纹库 + TAC 码             │
 │  · Build/Sensors/WiFi│JSON │  · 10 国家运营商 + 经纬度配置          │
-│  · 三种触发方式      │    │  · 75 项参数 + 8 条自洽校验            │
-│  · HTTP 上传/本地导出│    │  · SQLite 永久去重 + Docker 部署       │
-└──────────────────────┘    └────────────────┬───────────────────────┘
+│  · 三种触发方式      │    │  · 78 项参数 + 8 条自洽校验            │
+│  · HTTP 上传/本地导出│    │  · 代理 IP 派生地理参数 (mmdb)         │
+└──────────────────────┘    │  · SQLite 永久去重 + Docker 部署       │
+                            └────────────────┬───────────────────────┘
                                              │ ③ 随机/批量生成参数
                                              ▼
 ┌─────────────────────────────────────────────────────────────────────┐
@@ -91,7 +92,7 @@
 |------|---------|---------|
 | ① 采集 | 真机/云真机平台 | DeviceCollector 读取 Build/Sensors/WiFi/Battery |
 | ② 上传 | collector-app → param-server | POST `/api/v1/profiles/upload`，机型入指纹库 |
-| ③ 生成 | param-server | GET `/api/v1/profiles/random`，75 项参数 + 8 条自洽 |
+| ③ 生成 | param-server | GET `/api/v1/profiles/random?ip=<proxy>`，78 项参数 + 8 条自洽 + IP 派生时区/语言 |
 | ④ 下发 | PC → 改机设备 | POST `http://<device>:8765/create`，JSON 原样传入 |
 | ⑤ 登录 | 改机设备 | App 正常登录，Play Integrity 四层拦截保证通过 |
 | ⑥ 备份 | 改机设备 | POST `/backup`，含身份+App数据+KeyStore密钥 |
@@ -153,24 +154,25 @@ fastboot flashall -W
 ### 4.4 新建环境 + 跨设备迁移（核心流程）
 
 ```bash
-# 1. 从 param-server 拿参数（可直接指定经纬度）
+# 1. 从 param-server 拿参数（推荐：传代理 IP，地理参数完全自洽）
+#    自动派生：country / lat / lon / timezone / language / locale_country
 curl -s -H "X-API-Key: <key>" \
-    "http://<param-server>:8000/api/v1/profiles/random?country=us&lat=37.7749&lon=-122.4194" \
+    "http://<param-server>:8000/api/v1/profiles/random?ip=1.2.3.4" \
   | curl -X POST -H "Content-Type: application/json" \
     http://<device-ip>:8765/create -d @-
-# → {"ok":true,"overrideCount":75}
+# → {"ok":true,"overrideCount":78,"locale":true,"gaid":true}
 
 # 2. 如需 Play Integrity 拦截 + 传感器等，用结构化格式
 PARAMS=$(curl -s -H "X-API-Key: <key>" \
-    "http://<param-server>:8000/api/v1/profiles/random?country=us&lat=37.7749&lon=-122.4194")
+    "http://<param-server>:8000/api/v1/profiles/random?ip=1.2.3.4")
 jq -n --argjson p "$PARAMS" '{
   overrides: $p,
   keystore: {dump: true, intercept: true},
   sensor: {enabled: true, mode: "WALKING"},
-  integrityLevel: 3,
-  locale: {timezone: "America/Los_Angeles", language: "en", country: "US"}
+  integrityLevel: 3
 }' | curl -X POST -H "Content-Type: application/json" \
     http://<device-ip>:8765/create -d @-
+# timezone/language/locale_country 已在 $PARAMS 扁平字段中，无需再传 locale
 
 # 3. 登录 App（Play Integrity 自动通过，无需额外操作）
 
@@ -203,11 +205,15 @@ curl -X POST http://<other-device-ip>:8765/restore --data-binary @master.spoofpk
 
 | 字段 | 说明 |
 |------|------|
-| `overrides` / 扁平 JSON | 改机参数（75 项，来自 param-server） |
+| `overrides` / 扁平 JSON | 改机参数（78 项，来自 param-server） |
 | `keystore` | `{"dump":true,"intercept":true}` KeyStore 密钥 dump + 注入 |
 | `sensor` | `{"enabled":true,"mode":"WALKING"}` 传感器模拟 |
 | `integrityLevel` | Play Integrity 拦截等级（0-3，推荐 3） |
-| `locale` | `{"timezone":"...","language":"en","country":"US"}` |
+| `gaid` | GAID 伪造（param-server 自动生成） |
+| `timezone` | IANA 时区（param-server 自动派生，与代理 IP 自洽） |
+| `language` | 语言代码（param-server 自动派生） |
+| `locale_country` | Locale 国家码（param-server 自动派生） |
+| `locale` | `{"timezone":"...","language":"en","country":"US"}`（手动覆盖，优先级低于扁平字段） |
 | `action` | `"apply"` 或 `"reset"` |
 
 详见 [aosp-spoof/README.md](aosp-spoof/README.md)。

@@ -95,6 +95,11 @@ type Params struct {
 	Latitude  float64 `json:"latitude"`
 	Longitude float64 `json:"longitude"`
 
+	// 文化标识（3 项，由代理 IP 经 mmdb 派生，与坐标自洽）
+	Timezone      string `json:"timezone"`       // IANA 时区（America/Los_Angeles）
+	Language      string `json:"language"`        // 主要语言代码（en/zh/ja/...）
+	LocaleCountry string `json:"locale_country"`  // Locale 国家码（大写，US/CN/...）
+
 	// ANDROID_ID（1 项）
 	AndroidID string `json:"android_id"`
 

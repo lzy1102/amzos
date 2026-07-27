@@ -8,6 +8,8 @@
       "lon_min": -125.000000,
       "lon_max": -66.934570,
       "timezone": "America/New_York",
+      "language": "en",
+      "locale_country": "US",
       "operators": [
         {"mcc": "310", "mnc": "260", "name": "T-Mobile", "network_type": "LTE"},
         {"mcc": "310", "mnc": "410", "name": "AT&T", "network_type": "LTE"},
@@ -23,6 +25,8 @@
       "lon_min": 73.499400,
       "lon_max": 134.773900,
       "timezone": "Asia/Shanghai",
+      "language": "zh",
+      "locale_country": "CN",
       "operators": [
         {"mcc": "460", "mnc": "00", "name": "China Mobile", "network_type": "LTE"},
         {"mcc": "460", "mnc": "01", "name": "China Unicom", "network_type": "LTE"},
@@ -37,6 +41,8 @@
       "lon_min": 122.933858,
       "lon_max": 153.986893,
       "timezone": "Asia/Tokyo",
+      "language": "ja",
+      "locale_country": "JP",
       "operators": [
         {"mcc": "440", "mnc": "10", "name": "NTT DoCoMo", "network_type": "LTE"},
         {"mcc": "440", "mnc": "20", "name": "SoftBank", "network_type": "LTE"},
@@ -51,6 +57,8 @@
       "lon_min": 124.609375,
       "lon_max": 131.872014,
       "timezone": "Asia/Seoul",
+      "language": "ko",
+      "locale_country": "KR",
       "operators": [
         {"mcc": "450", "mnc": "05", "name": "SK Telecom", "network_type": "LTE"},
         {"mcc": "450", "mnc": "08", "name": "KT", "network_type": "LTE"},
@@ -65,6 +73,8 @@
       "lon_min": -8.621777,
       "lon_max": 1.768969,
       "timezone": "Europe/London",
+      "language": "en",
+      "locale_country": "GB",
       "operators": [
         {"mcc": "234", "mnc": "10", "name": "O2", "network_type": "LTE"},
         {"mcc": "234", "mnc": "15", "name": "Vodafone", "network_type": "LTE"},
@@ -80,6 +90,8 @@
       "lon_min": 5.866315,
       "lon_max": 15.041896,
       "timezone": "Europe/Berlin",
+      "language": "de",
+      "locale_country": "DE",
       "operators": [
         {"mcc": "262", "mnc": "01", "name": "Telekom", "network_type": "LTE"},
         {"mcc": "262", "mnc": "02", "name": "Vodafone", "network_type": "LTE"},
@@ -94,6 +106,8 @@
       "lon_min": -5.142222,
       "lon_max": 9.561556,
       "timezone": "Europe/Paris",
+      "language": "fr",
+      "locale_country": "FR",
       "operators": [
         {"mcc": "208", "mnc": "01", "name": "Orange", "network_type": "LTE"},
         {"mcc": "208", "mnc": "10", "name": "SFR", "network_type": "LTE"},
@@ -109,6 +123,8 @@
       "lon_min": 68.176645,
       "lon_max": 97.395561,
       "timezone": "Asia/Kolkata",
+      "language": "hi",
+      "locale_country": "IN",
       "operators": [
         {"mcc": "404", "mnc": "10", "name": "Airtel", "network_type": "LTE"},
         {"mcc": "404", "mnc": "49", "name": "Jio", "network_type": "LTE"},
@@ -123,6 +139,8 @@
       "lon_min": -73.985535,
       "lon_max": -32.392998,
       "timezone": "America/Sao_Paulo",
+      "language": "pt",
+      "locale_country": "BR",
       "operators": [
         {"mcc": "724", "mnc": "05", "name": "Claro", "network_type": "LTE"},
         {"mcc": "724", "mnc": "06", "name": "Vivo", "network_type": "LTE"},
@@ -137,6 +155,8 @@
       "lon_min": 19.638584,
       "lon_max": 180.000000,
       "timezone": "Europe/Moscow",
+      "language": "ru",
+      "locale_country": "RU",
       "operators": [
         {"mcc": "250", "mnc": "01", "name": "MTS", "network_type": "LTE"},
         {"mcc": "250", "mnc": "02", "name": "MegaFon", "network_type": "LTE"},

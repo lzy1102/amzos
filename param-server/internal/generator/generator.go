@@ -6,9 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"math/rand"
+	"strings"
 	"time"
 
+	"param-server/internal/geoip"
 	"param-server/internal/model"
 	"param-server/internal/store"
 )
@@ -18,11 +21,12 @@ type Generator struct {
 	profiles  []model.Profile
 	countries map[string]model.Country
 	store     *store.Store
+	geoip     *geoip.Lookup // 可空：未配置 mmdb 时为 nil，IP 选项回退到 country
 	rng       *rand.Rand
 }
 
-// New 创建生成器
-func New(profiles []model.Profile, countries []model.Country, s *store.Store) *Generator {
+// New 创建生成器（geoip 可为 nil，表示未启用 IP 派生）
+func New(profiles []model.Profile, countries []model.Country, s *store.Store, geo *geoip.Lookup) *Generator {
 	cmap := make(map[string]model.Country, len(countries))
 	for _, c := range countries {
 		cmap[c.ISO] = c
@@ -31,8 +35,19 @@ func New(profiles []model.Profile, countries []model.Country, s *store.Store) *G
 		profiles:  profiles,
 		countries: cmap,
 		store:     s,
+		geoip:     geo,
 		rng:       rand.New(rand.NewSource(time.Now().UnixNano())),
 	}
+}
+
+// SetGeoip 运行时替换 geoip 查询器（用于热加载 mmdb）
+func (g *Generator) SetGeoip(geo *geoip.Lookup) {
+	g.geoip = geo
+}
+
+// GeoipReady 是否启用 IP 派生
+func (g *Generator) GeoipReady() bool {
+	return g.geoip != nil
 }
 
 // ListProfiles 返回所有机型
@@ -68,13 +83,19 @@ func (g *Generator) ProfileCount() int {
 }
 
 // GenerateOption 生成选项
+//
+// 优先级（高 → 低）：
+//  1. IP    : 通过 mmdb 查询代理 IP，派生国家/坐标/时区（最常用，与代理出口一致）
+//  2. Lat/Lon: 调用方指定经纬度（坐标精确但国家用 country 字段）
+//  3. Country: 仅指定国家，坐标在国家范围内随机
 type GenerateOption struct {
 	ProfileID string   // 指定机型 ID，空则随机
 	Country   string   // 国家 ISO 码，空则默认 us
 	IssuedTo  string   // 下发目标（设备序列号或备注）
 	MaxRetry  int      // 查重失败重试次数，默认 3
-	Latitude  *float64 // 指定纬度，nil 则在国家坐标范围内随机
-	Longitude *float64 // 指定经度，nil 则在国家坐标范围内随机
+	IP        string   // 代理 IP，优先级最高，通过 mmdb 派生国家/坐标/时区
+	Latitude  *float64 // 指定纬度，nil 则在国家坐标范围内随机（或由 IP 派生）
+	Longitude *float64 // 指定经度，nil 则在国家坐标范围内随机（或由 IP 派生）
 }
 
 // Generate 生成一套完整参数
@@ -85,6 +106,26 @@ func (g *Generator) Generate(opt GenerateOption) (*model.Params, error) {
 	if opt.Country == "" {
 		opt.Country = "us"
 	}
+
+	// === 优先级 1：IP 派生（mmdb 查询）===
+	// IP 查询成功时，覆盖 country / lat / lon，并优先使用 mmdb 返回的精确时区
+	var ipLoc *geoip.Location
+	if opt.IP != "" {
+		if g.geoip == nil {
+			log.Printf("warning: ip=%s but mmdb not loaded, fallback to country=%s", opt.IP, opt.Country)
+		} else {
+			loc, err := g.geoip.Lookup(opt.IP)
+			if err != nil {
+				log.Printf("warning: mmdb lookup %s failed: %v, fallback to country=%s", opt.IP, err, opt.Country)
+			} else {
+				ipLoc = loc
+				opt.Country = strings.ToLower(loc.CountryISO) // 覆盖国家
+				la, lo := loc.Latitude, loc.Longitude
+				opt.Latitude, opt.Longitude = &la, &lo // 覆盖坐标
+			}
+		}
+	}
+
 	country, ok := g.countries[opt.Country]
 	if !ok {
 		return nil, fmt.Errorf("country not found: %s", opt.Country)
@@ -102,13 +143,26 @@ func (g *Generator) Generate(opt GenerateOption) (*model.Params, error) {
 			lastErr = err
 			continue
 		}
-		// 经纬度覆盖：调用方指定则用指定值，否则保持国家范围内随机值
+		// 经纬度覆盖：IP 派生 > 调用方指定 > 国家范围内随机（generateOnce 已生成）
 		if opt.Latitude != nil {
 			params.Latitude = *opt.Latitude
 		}
 		if opt.Longitude != nil {
 			params.Longitude = *opt.Longitude
 		}
+		// === 文化标识注入（时区/语言/国家码），保证与坐标自洽 ===
+		// 时区优先级：IP 派生（精确到城市） > countries.json 默认 > UTC
+		if ipLoc != nil && ipLoc.Timezone != "" {
+			params.Timezone = ipLoc.Timezone
+		} else if country.Timezone != "" {
+			params.Timezone = country.Timezone
+		} else {
+			params.Timezone = "UTC"
+		}
+		// 语言/国家码来自 countries.json（IP 已确定 country，与 country.Language 一致）
+		params.Language = country.Language
+		params.LocaleCountry = country.LocaleCountry
+
 		// 查重
 		exists, err := g.store.Exists(params.Serialno, params.IMEI, params.AndroidID, params.WifiMacAddress)
 		if err != nil {

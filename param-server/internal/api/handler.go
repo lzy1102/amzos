@@ -114,8 +114,9 @@ func (h *Handler) generateRandom(c *gin.Context) {
 		ProfileID: c.Query("profileId"),
 		Country:   c.DefaultQuery("country", "us"),
 		IssuedTo:  c.Query("issuedTo"),
+		IP:        c.Query("ip"), // 优先级最高，通过 mmdb 派生国家/坐标/时区
 	}
-	// 可选经纬度覆盖：lat=37.7749&lon=-122.4194
+	// 可选经纬度覆盖：lat=37.7749&lon=-122.4194（与 ip 互斥，ip 优先）
 	if latStr := c.Query("lat"); latStr != "" {
 		if lat, err := strconv.ParseFloat(latStr, 64); err == nil {
 			opt.Latitude = &lat
@@ -140,6 +141,7 @@ type BatchRequest struct {
 	ProfileID string   `json:"profileId"`
 	Country   string   `json:"country"`
 	IssuedTo  string   `json:"issuedTo"`
+	IP        string   `json:"ip"` // 优先级最高，通过 mmdb 派生国家/坐标/时区
 	Latitude  *float64 `json:"lat"` // 可选纬度覆盖，省略则国家范围内随机
 	Longitude *float64 `json:"lon"` // 可选经度覆盖，省略则国家范围内随机
 }
@@ -158,6 +160,7 @@ func (h *Handler) generateBatch(c *gin.Context) {
 			ProfileID: req.ProfileID,
 			Country:   req.Country,
 			IssuedTo:  req.IssuedTo,
+			IP:        req.IP,
 			Latitude:  req.Latitude,
 			Longitude: req.Longitude,
 		}
