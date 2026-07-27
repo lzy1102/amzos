@@ -268,6 +268,13 @@ public final class SpoofApiHandler implements HttpHandler {
             }
         }
 
+        // 5. Play Integrity 拦截（可选）
+        JSONObject integrity = req.optJSONObject("integrity");
+        if (integrity != null) {
+            int override = integrity.optInt("override", 0);
+            SystemProperties.set("persist.spoof.integrity_override", String.valueOf(override));
+        }
+
         JSONObject resp = new JSONObject();
         resp.put("ok", true);
         resp.put("action", "apply");
@@ -275,6 +282,7 @@ public final class SpoofApiHandler implements HttpHandler {
         resp.put("keystore", keystore != null);
         resp.put("sensor", sensor != null);
         resp.put("locale", locale != null);
+        resp.put("integrity", integrity != null);
         sendJson(exchange, 200, resp.toString());
     }
 

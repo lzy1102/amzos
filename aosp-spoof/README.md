@@ -166,6 +166,7 @@ ulimit -n 4096
 | `frameworks/base/core/java/android/spoof/SpoofConfig.java` | 同名 | 配置数据类 |
 | `frameworks/base/core/java/android/spoof/SpoofOverride.java` | 同名 | 覆盖层 |
 | `frameworks/base/services/core/java/com/android/server/spoof/SpoofManagerService.java` | 同名 | 系统服务 |
+| `frameworks/base/services/core/java/com/android/server/spoof/PlayIntegritySpoofHook.java` | 同名 | Play Integrity API 拦截 |
 | `frameworks/base/services/core/java/com/android/server/spoof/SpoofShellCommand.java` | 同名 | cmd spoof 工具 |
 | `frameworks/base/services/core/jni/spoof_jni.cpp` | 同名 | JNI native 库 |
 | `system/etc/spoof/profiles.json` | 同名 | 机型指纹库（12 机型） |
@@ -204,12 +205,15 @@ ulimit -n 4096
 | `patches/22_AccountMigration.md` | 新增 `AccountExtractor.java` + `AutoLoginHelper.java`，备份格式 v2 |
 | `patches/23_IdentitySlot.md` | 新增 `IdentitySlot.java` + AIDL 扩展 4 接口 + cmd spoof 4 子命令 |
 | `patches/24_KeystoreIntercept.md` | 新增 `KeystoreSpoofHook.java` + `KeystoreDumper.java`，KeyStore 服务端拦截，跨设备 token 解密 |
+| `patches/25_PlayIntegrityHook.md` | 新增 `PlayIntegritySpoofHook.java` + 修改 `ContextImpl.java`，框架层拦截 Play Integrity API，伪造 STRONG PASS token |
 
-> 补丁应用顺序建议：01 → 02 → 03 → 10 → 04 → 05 → 06 → 07 → 08 → 09 → 11 → 12 → 13 → 14 → 15 → 16 → 17 → 18 → 19 → **20** → 21 → 22 → 23 → 24
+> 补丁应用顺序建议：01 → 02 → 03 → 10 → 04 → 05 → 06 → 07 → 08 → 09 → 11 → 12 → 13 → 14 → 15 → 16 → 17 → 18 → 19 → **20** → 21 → 22 → 23 → 24 → **25**
 >
 > Patch 20（native 属性 hook）建议紧跟 19 之后，是"免重启改机"的核心，影响后续所有 ro.* 生效时序。
 >
 > Patch 21（含 v2 升级）+ Patch 24 联动：Keymaster HAL dump 明文 → KeyStore 服务拦截 → 跨设备 token 解密。两补丁需配合应用。
+>
+> Patch 25（Play Integrity 拦截）：框架层拦截 Play Integrity API，App 不接触 GMS，直接拿到伪造 STRONG token。与 Patch 21 互补：BASIC 走 21，STRONG 走 25。
 
 ---
 
@@ -435,6 +439,7 @@ curl -s -H "X-API-Key: <key>" \
 | `keystore` | ❌ | KeyStore 开关（首次部署时设置） |
 | `sensor` | ❌ | 传感器模拟模式（5 种：STILL/HANDHELD/WALKING/TILTING/POCKET） |
 | `locale` | ❌ | 时区/语言（与经纬度匹配） |
+| `integrity` | ❌ | Play Integrity 拦截（`{"override":1}` STRONG / `{"override":2}` BASIC / `{"override":0}` 关闭） |
 | `action` | ❌ | `"apply"`（默认）或 `"reset"`（清空所有覆盖） |
 
 ### 7.3 完整工作流
