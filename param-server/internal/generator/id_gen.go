@@ -164,3 +164,25 @@ func GenDeviceID() (string, error) {
 	}
 	return string(out), nil
 }
+
+// GenGAID 生成 Google Advertising ID（UUID v4 格式：xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx）
+// GAID 由 GMS 提供，归因平台（AppsFlyer/Adjust/Singular 等）核心依赖。
+// version=4，variant 高 2 位为 10（y ∈ {8,9,a,b}）。
+func GenGAID() (string, error) {
+	// 16 字节随机数
+	b := make([]byte, 16)
+	for i := range b {
+		n, err := rand.Int(rand.Reader, big.NewInt(256))
+		if err != nil {
+			return "", err
+		}
+		b[i] = byte(n.Int64())
+	}
+	// version 4
+	b[6] = (b[6] & 0x0F) | 0x40
+	// variant 10xx
+	b[8] = (b[8] & 0x3F) | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x",
+		b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
+}
+

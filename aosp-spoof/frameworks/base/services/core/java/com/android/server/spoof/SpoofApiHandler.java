@@ -202,7 +202,8 @@ public final class SpoofApiHandler implements HttpHandler {
             overrides = new JSONObject();
             for (String k : req.keySet()) {
                 if (!"action".equals(k) && !"keystore".equals(k)
-                        && !"sensor".equals(k) && !"locale".equals(k)) {
+                        && !"sensor".equals(k) && !"locale".equals(k)
+                        && !"integrityLevel".equals(k) && !"gaid".equals(k)) {
                     overrides.put(k, req.get(k));
                 }
             }
@@ -297,6 +298,24 @@ public final class SpoofApiHandler implements HttpHandler {
                     // native 库未加载，跳过
                 }
             }
+
+            // level >= 2: 自动开启反 Hook 检测（应对 Adjust/Singular/Kochava 的 Xposed/Zygisk 检测）
+            // 与 Patch 28 联动：隐藏 Magisk/Xposed/Zygisk 痕迹
+            boolean antiHookOn = integrityLevel >= 2;
+            SystemProperties.set("persist.spoof.anti_hook_enabled",
+                    antiHookOn ? "1" : "0");
+        }
+
+        // 6. GAID 伪造（归因平台核心依赖：AppsFlyer/Adjust/Singular 等）
+        //    param-server 生成 UUID v4 格式的 gaid，下发到设备后通过 property 持久化
+        //    GaidSpoofHook 在 App 进程拦截 bindService，返回伪造 GAID
+        String gaid = req.optString("gaid", null);
+        if (gaid != null && !gaid.isEmpty()) {
+            SystemProperties.set("persist.spoof.gaid_enabled", "1");
+            SystemProperties.set("persist.spoof.gaid_id", gaid);
+            // LAT (Limit Ad Tracking) 默认关闭，归因 SDK 才能拿到 ID
+            SystemProperties.set("persist.spoof.gaid_lat", "0");
+            Log.i(TAG, "GAID spoof enabled: " + gaid.substring(0, 8) + "-***");
         }
 
         JSONObject resp = new JSONObject();
@@ -307,6 +326,7 @@ public final class SpoofApiHandler implements HttpHandler {
         resp.put("sensor", sensor != null);
         resp.put("locale", locale != null);
         resp.put("integrityLevel", integrityLevel);
+        resp.put("gaid", gaid != null);
         sendJson(exchange, 200, resp.toString());
     }
 

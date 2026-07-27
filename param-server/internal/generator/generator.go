@@ -118,6 +118,11 @@ func (g *Generator) Generate(opt GenerateOption) (*model.Params, error) {
 			lastErr = fmt.Errorf("collision on attempt %d", attempt+1)
 			continue
 		}
+		// GAID 单独查重（归因平台核心 ID，必须全局唯一）
+		if g.store.ExistsExtra("gaid", params.Gaid) {
+			lastErr = fmt.Errorf("gaid collision on attempt %d", attempt+1)
+			continue
+		}
 		// 计算 checksum
 		params.Checksum = g.checksum(params)
 		params.ProfileID = profile.ProfileID
@@ -152,6 +157,10 @@ func (g *Generator) generateOnce(profile model.Profile, country model.Country) (
 		return nil, err
 	}
 	androidID, err := GenAndroidID()
+	if err != nil {
+		return nil, err
+	}
+	gaid, err := GenGAID()
 	if err != nil {
 		return nil, err
 	}
@@ -284,6 +293,9 @@ func (g *Generator) generateOnce(profile model.Profile, country model.Country) (
 		// Android ID
 		AndroidID: androidID,
 
+		// GAID（Google Advertising ID，归因平台核心依赖）
+		Gaid: gaid,
+
 		// Hardware features
 		BatteryTechnology:     profile.HardwareFeatures.Battery.Technology,
 		BatteryCapacityMah:    numToInt(profile.HardwareFeatures.Battery.CapacityMah),
@@ -352,9 +364,9 @@ func (g *Generator) Validate(p *model.Params) error {
 // checksum 整套参数的 SHA256
 func (g *Generator) checksum(p *model.Params) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s|%s|%s|%s|%s|%s|%s|%s|%s",
+	fmt.Fprintf(h, "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s",
 		p.Serialno, p.IMEI, p.IMEI2, p.AndroidID, p.WifiMacAddress, p.BTMACAddress,
-		p.SubscriberID, p.SIMSerialNumber, p.DeviceID)
+		p.SubscriberID, p.SIMSerialNumber, p.DeviceID, p.Gaid)
 	return hex.EncodeToString(h.Sum(nil))
 }
 

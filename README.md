@@ -29,9 +29,11 @@
 │  ─────────────────────────────────────────────────────────────────  │
 │  aosp-spoof/  →  编译进 framework.jar + system_server               │
 │  · SpoofManagerService     (系统服务，Binder 注册 "spoof")          │
-│  · 26 个 patches           (Build/Telephony/WiFi/Sensor/HAL/PI)     │
+│  · 28 个 patches           (Build/Telephony/WiFi/Sensor/HAL/PI/Attribution) │
 │  · SpoofHttpServer:8765    (设备端 HTTP API，6 个端点)              │
 │  · Play Integrity 四层拦截 (binder+SDK+Java网络+native网络)         │
+│  · GAID 伪造               (归因平台核心 ID：AppsFlyer/Adjust等)    │
+│  · 反 Hook 检测            (隐藏 Magisk/Xposed/Zygisk 痕迹)        │
 │  · KeyStore 密钥注入       (跨设备 token 免登录迁移)                │
 │  · /persist/spoof/         (配置持久化，survive 恢复出厂)           │
 └─────────────────────────────────────────────────────────────────────┘
@@ -137,7 +139,7 @@ cp -r aosp-spoof/system/* ~/aosp/system/
 cp -r aosp-spoof/bionic/* ~/aosp/bionic/
 cp -r aosp-spoof/packages/* ~/aosp/packages/
 
-# 3. 按 patches/01-26 修改现有文件
+# 3. 按 patches/01-28 修改现有文件
 
 # 4. 编译刷入
 cd ~/aosp && source build/envsetup.sh
@@ -286,10 +288,11 @@ amzos/
 │   ├── packages/
 │   │   ├── apps/SpoofManager/                # 系统改机管理 App
 │   │   └── modules/ZygiskSpoof/              # Zygisk 模块（KeyStore dump）
-│   ├── patches/                              # 26 个补丁文档 + 迁移指南
+│   ├── patches/                              # 28 个补丁文档 + 迁移指南
 │   │   ├── 01_SystemServer.md ~ 20_NativePropHook.md   # 基础改机
 │   │   ├── 21_KeymasterHAL.md ~ 24_KeystoreIntercept.md # KeyStore + 跨设备
 │   │   ├── 25_PlayIntegrityHook.md ~ 26_IntegrityNetIntercept.md  # Play Integrity
+│   │   ├── 27_GaidSpoof.md ~ 28_AntiHookDetection.md   # 归因 + 反 Hook
 │   │   └── AOSP14_MIGRATION.md               # AOSP 14 迁移指南
 │   ├── scripts/                              # deploy.sh / verify.sh
 │   └── system/                               # profiles.json + SELinux 策略
@@ -311,7 +314,7 @@ amzos/
 
 ---
 
-## 九、26 个补丁总览
+## 九、28 个补丁总览
 
 | 补丁 | 文件 | 作用 |
 |------|------|------|
@@ -326,6 +329,8 @@ amzos/
 | 24 | KeystoreIntercept | KeyStore 服务拦截 → 跨设备 token 解密 |
 | 25 | PlayIntegrityHook | Play Integrity binder + SDK 类 hook |
 | 26 | IntegrityNetIntercept | Play Integrity Java + native 网络层拦截 |
+| 27 | GaidSpoof | GAID 伪造（归因平台核心 ID：AppsFlyer/Adjust 等） |
+| 28 | AntiHookDetection | 反 Hook 检测（隐藏 Magisk/Xposed/Zygisk 痕迹） |
 
 ---
 
@@ -349,7 +354,9 @@ amzos/
 | 编译采集 App | [collector-app/README.md](collector-app/README.md) |
 | 部署 AOSP 改机系统 | [aosp-spoof/README.md](aosp-spoof/README.md) |
 | 设备端 HTTP API | [aosp-spoof/README.md#七http-api](aosp-spoof/README.md) |
-| 26 个补丁文档 | [aosp-spoof/patches/](aosp-spoof/patches/) |
+| 28 个补丁文档 | [aosp-spoof/patches/](aosp-spoof/patches/) |
 | Play Integrity 四层拦截 | [Patch 25](aosp-spoof/patches/25_PlayIntegrityHook.md) + [Patch 26](aosp-spoof/patches/26_IntegrityNetIntercept.md) |
 | 跨设备 token 迁移 | [Patch 21](aosp-spoof/patches/21_KeymasterHAL.md) + [Patch 24](aosp-spoof/patches/24_KeystoreIntercept.md) |
 | AOSP 14 迁移清单 | [aosp-spoof/patches/AOSP14_MIGRATION.md](aosp-spoof/patches/AOSP14_MIGRATION.md) |
+| 归因平台 GAID 伪造 | [Patch 27](aosp-spoof/patches/27_GaidSpoof.md) |
+| 反 Hook 检测 | [Patch 28](aosp-spoof/patches/28_AntiHookDetection.md) |

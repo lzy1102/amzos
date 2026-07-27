@@ -62,15 +62,32 @@ func (s *Store) Exists(serialno, imei, androidID, wifiMAC string) (bool, error) 
 	return true, nil
 }
 
+// ExistsExtra 检查附加字段是否已下发（如 gaid）
+// fieldName 必须是 issued_params 表中的列名，避免 SQL 注入
+func (s *Store) ExistsExtra(fieldName, value string) bool {
+	// 白名单校验
+	allowed := map[string]bool{"gaid": true, "bt_mac": true, "sim_serial": true, "imei2": true}
+	if !allowed[fieldName] || value == "" {
+		return false
+	}
+	q := fmt.Sprintf(`SELECT 1 FROM issued_params WHERE %s = ? LIMIT 1`, fieldName)
+	var one int
+	err := s.db.QueryRow(q, value).Scan(&one)
+	if err == sql.ErrNoRows {
+		return false
+	}
+	return err == nil
+}
+
 // Record 插入一条已下发记录
 func (s *Store) Record(p *model.Params, issuedTo string) error {
 	const q = `INSERT INTO issued_params
 	           (param_hash, serialno, imei, imei2, android_id, wifi_mac, bt_mac,
-	            sim_serial, profile_id, country, issued_at, issued_to)
-	           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	            sim_serial, gaid, profile_id, country, issued_at, issued_to)
+	           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	_, err := s.db.Exec(q,
 		p.Checksum, p.Serialno, p.IMEI, p.IMEI2, p.AndroidID, p.WifiMacAddress, p.BTMACAddress,
-		p.SIMSerialNumber, p.ProfileID, p.Country, time.Now().UTC().Format(time.RFC3339), issuedTo)
+		p.SIMSerialNumber, p.Gaid, p.ProfileID, p.Country, time.Now().UTC().Format(time.RFC3339), issuedTo)
 	if err != nil {
 		return fmt.Errorf("insert issued_params: %w", err)
 	}

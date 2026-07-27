@@ -98,6 +98,9 @@ type Params struct {
 	// ANDROID_ID（1 项）
 	AndroidID string `json:"android_id"`
 
+	// GAID（1 项，归因平台核心依赖）
+	Gaid string `json:"gaid"`
+
 	// 硬件特征（9 项，部分派生自 profile）
 	BatteryTechnology     string  `json:"battery_technology"`
 	BatteryCapacityMah    int     `json:"battery_capacity_mah"`
