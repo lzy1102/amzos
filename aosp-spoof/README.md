@@ -446,7 +446,20 @@ curl -s -H "X-API-Key: <key>" \
 | `integrityLevel` | ❌ | Play Integrity 拦截等级：`0`=关闭 / `1`=标准(电商) / `2`=增强(支付) / `3`=最大(加固支付，推荐) |
 | `action` | ❌ | `"apply"`（默认）或 `"reset"`（清空所有覆盖） |
 
-### 7.3 完整工作流
+### 7.3 传感器模拟 AIDL 接口
+
+除 HTTP `/create` 的 `sensor` 字段外，`SpoofManagerService` 通过 Binder 服务 `spoof` 暴露以下传感器模拟接口（`ISpoofManager.aidl`）：
+
+| 接口 | 说明 |
+|------|------|
+| `generateSensorFrame(int sensorType)` | 生成一帧伪造传感器数据（返回 `SensorFrame`） |
+| `setSensorEnabled(boolean enabled)` | 开启/关闭传感器模拟，持久化到 `persist.spoof.sensor_enabled` |
+| `setSensorActivityMode(int mode)` | 设置活动模式：`0`=STILL / `1`=HANDHELD / `2`=WALKING / `3`=TILTING / `4`=POCKET |
+| `injectSensorTouchImpulse()` | 注入触摸冲击脉冲 |
+
+对应 `SensorSpoofer.java` 实现，与 Patch 17-18（SensorManager + SensorHAL 双层模拟）配合使用。
+
+### 7.4 完整工作流
 
 ```bash
 # 1. PC 端从 param-server 拿到环境信息（param-server 仍需鉴权）
@@ -482,7 +495,7 @@ curl -X POST http://<other-device-ip>:8765/restore --data-binary @master.spoofpk
 > - **方式 A**（推荐）：请求 param-server 时加 `lat=xxx&lon=xxx` 参数，直接拿到带指定坐标的参数
 > - **方式 B**：拿到参数后用 `jq '.latitude = 37.7749 | .longitude = -122.4194'` 修改后再下发
 
-### 7.4 其他端点示例
+### 7.5 其他端点示例
 
 ```bash
 # 探活（PC 端发现设备用）
@@ -501,7 +514,7 @@ curl -X POST -H "Content-Type: application/json" \
 curl http://<device-ip>:8765/download?path=/sdcard/master.spoofpkg -o master.spoofpkg
 ```
 
-### 7.5 错误响应
+### 7.6 错误响应
 
 | HTTP Code | error 字段 | 触发场景 |
 |-----------|-----------|---------|
@@ -509,7 +522,7 @@ curl http://<device-ip>:8765/download?path=/sdcard/master.spoofpkg -o master.spo
 | 404 | `not_found` | 路径未注册 |
 | 500 | `internal` / `backup_failed` / `restore_failed` | 服务端异常，见 logcat `SpoofApiHandler` 标签 |
 
-### 7.6 与 ADB 命令的对应关系
+### 7.7 与 ADB 命令的对应关系
 
 | HTTP API | 等价 ADB 命令 |
 |----------|--------------|
@@ -523,7 +536,7 @@ curl http://<device-ip>:8765/download?path=/sdcard/master.spoofpkg -o master.spo
 > **何时用 HTTP API**：批量管理多台设备、PC 端集成调度脚本、设备远离 PC 仅靠 WiFi/USB tethering 时。
 > **何时用 ADB**：单台调试、首次刷机后验证、设备未接入局域网、身份槽位等高级功能（`cmd spoof save-slot` / `switch-slot`）。
 
-### 7.7 安全建议
+### 7.8 安全建议
 
 设备端 HTTP 服务不鉴权，依赖网络层隔离。生产部署建议：
 

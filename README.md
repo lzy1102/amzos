@@ -315,6 +315,22 @@ amzos/
 │   ├── gradlew / gradle/wrapper/            # Gradle 构建
 │   └── README.md
 │
+├── scripts/                                 # 编译机辅助脚本（108 个 .sh）
+│   ├── build_*.sh                           # AOSP 构建启动
+│   ├── check_*.sh                           # 构建环境/仓库健康检查
+│   ├── sync_*.sh                            # repo sync 同步管理
+│   ├── clone_*.sh                           # 缺失仓库补克隆
+│   ├── fix_*.sh / fix_*.py                  # 构建错误修复
+│   └── exclude.xml                          # repo 精简清单（剔除测试/未用设备）
+│
+├── fix_*.py / auto_*.sh                     # 根级构建修复工具（编译机使用）
+│   ├── auto_fix_build.py                    # 自动构建 + 循环修复主脚本
+│   ├── auto_sync_v*.sh                      # 自动同步
+│   ├── fix_aidl_*.py                        # AIDL 接口修复
+│   ├── fix_api_*.py                         # API 可见性/版本修复
+│   ├── fix_apex_*.py / fix_sdk_*.py         # APEX SDK 版本修复
+│   └── ...                                  # 详见各脚本头部注释
+│
 └── README.md                                # 本文档
 ```
 
