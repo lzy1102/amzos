@@ -9,6 +9,7 @@ package android.spoof;
 
 import android.os.Bundle;
 import android.spoof.SpoofConfig;
+import android.spoof.SensorFrame;
 
 /** @hide */
 interface ISpoofManager {
@@ -58,4 +59,14 @@ interface ISpoofManager {
     List<String> listSlots();
     // 删除指定槽位
     boolean deleteSlot(String slotName);
+
+    // ============ 传感器数据模拟 ============
+    // 生成一帧伪造传感器数据
+    SensorFrame generateSensorFrame(int sensorType);
+    // 开启/关闭传感器模拟
+    void setSensorEnabled(boolean enabled);
+    // 设置活动模式: 0=STILL,1=HANDHELD,2=WALKING,3=TILTING,4=POCKET
+    void setSensorActivityMode(int mode);
+    // 注入触摸冲击脉冲
+    void injectSensorTouchImpulse();
 }

@@ -22,6 +22,7 @@ import android.os.ResultReceiver;
 import android.os.ShellCallback;
 import android.os.SystemProperties;
 import android.spoof.ISpoofManager;
+import android.spoof.SensorFrame;
 import android.spoof.SpoofConfig;
 import android.spoof.SpoofOverride;
 import android.util.Log;
@@ -304,6 +305,38 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
             // 未快照则现读真实值（仅对 system property 有效）
             return SystemProperties.get(key, "");
         }
+    }
+
+    // ============ 传感器数据模拟 ============
+
+    private final SensorSpoofer mSensorSpoofer = new SensorSpoofer();
+
+    @Override
+    public SensorFrame generateSensorFrame(int sensorType) {
+        return mSensorSpoofer.generateFrame(sensorType);
+    }
+
+    @Override
+    public void setSensorEnabled(boolean enabled) {
+        enforceManage();
+        SystemProperties.set("persist.spoof.sensor_enabled", enabled ? "1" : "0");
+        mSensorSpoofer.setEnabled(enabled);
+        log("sensor_enabled=" + enabled);
+    }
+
+    @Override
+    public void setSensorActivityMode(int mode) {
+        enforceManage();
+        SensorSpoofer.ActivityMode[] modes = SensorSpoofer.ActivityMode.values();
+        if (mode >= 0 && mode < modes.length) {
+            mSensorSpoofer.setActivityMode(modes[mode]);
+            log("sensor_activity_mode=" + modes[mode]);
+        }
+    }
+
+    @Override
+    public void injectSensorTouchImpulse() {
+        mSensorSpoofer.injectTouchImpulse();
     }
 
     // ============ Shell 命令（adb shell cmd spoof ...） ============
