@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <!-- 排除 CTS 测试套件（约5GB） -->
+  <remove-project name="platform/cts" />
+  <!-- 排除所有设备内核（不需要编译 x86_64） -->
+  <remove-project name="device/amlogic/yukawa-kernel" />
+  <remove-project name="device/google/akita-kernel" />
+  <remove-project name="device/google/coral-kernel" />
+  <remove-project name="device/google/cuttlefish_vmm" />
+  <remove-project name="device/google/redfin-kernel" />
+  <remove-project name="device/google/sunfish-kernel" />
+  <remove-project name="device/google/bramble-kernel" />
+  <remove-project name="device/google/barbet-kernel" />
+  <remove-project name="device/google/raviole-kernel" />
+  <remove-project name="device/google/bluejay-kernel" />
+  <remove-project name="device/google/pantah-kernel" />
+  <remove-project name="device/google/lynx-kernel" />
+  <remove-project name="device/google/tangorpro-kernel" />
+  <remove-project name="device/google/felix-kernel" />
+  <remove-project name="device/linaro/hikey/kernel" />
+  <remove-project name="device/ti/beagle-x15" />
+  <!-- 排除 Cuttlefish 预构建 -->
+  <remove-project name="device/google/cuttlefish_prebuilts" />
+  <!-- 排除 tradefed（CTS 测试框架） -->
+  <remove-project name="platform/tools/tradefederation" />
+</manifest>
