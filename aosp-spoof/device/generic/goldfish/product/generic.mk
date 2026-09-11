@@ -355,3 +355,6 @@ endif
 
 # Goldfish uses 6.X kernels.
 PRODUCT_ENABLE_UFFD_GC := true
+
+# AMZOS: system_server 改机 JNI（SpoofManagerService.nativeUpdateProperty）
+PRODUCT_PACKAGES += libspoof_jni

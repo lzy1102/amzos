@@ -260,6 +260,10 @@ filegroup {
 cc_library_shared {
     name: "libspoof_jni",
     srcs: ["spoof_jni.cpp"],
+    header_libs: [
+        "jni_headers",
+        "libnativehelper_header_only",
+    ],
     shared_libs: [
         "liblog",
         "libcutils",

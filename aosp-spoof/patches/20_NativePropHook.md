@@ -183,3 +183,51 @@ adb shell am force-stop com.example.app
 
 ## 原因
 AOSP 14 上 ro.* 属性改机必须重启的根因是：boot 后 `build.prop` 已加载到 property service 内存，`setprop` 拒绝写入 ro.* 类型。本补丁从读取侧拦截，让所有查询路径都返回改机值，从根本上消除重启需求。
+
+---
+
+## AOSP 14 实际集成说明（2026-09 实机验证修正）
+
+1. **接入点文件**：`__system_property_get` 在 AOSP 14 的实现在 `bionic/libc/bionic/system_property_api.cpp`（不在 `system_properties.cpp`）：
+
+```cpp
+extern "C" const char* prop_spoof_filter(const char* key, const char* real_value);
+
+__BIONIC_WEAK_FOR_NATIVE_BRIDGE
+int __system_property_get(const char* name, char* value) {
+  int len = system_properties.Get(name, value);
+  const char* filtered = prop_spoof_filter(name, value);
+  if (filtered != nullptr && filtered != value) {
+    strlcpy(value, filtered, PROP_VALUE_MAX);
+    len = strlen(value);
+  }
+  return len;
+}
+```
+
+2. **编译归属**：`prop_spoof.cpp` 加入 `libsystemproperties`（`bionic/libc/system_properties/Android.bp` 的 `srcs`），libc 静态链接该库。
+3. **白名单收紧（重要）**：native 层只拦截 `ro.product.*` / `ro.build.*` / `ro.bootloader` / `ro.serialno` / `ro.sf.lcd_density`；
+   **不拦截** `ro.hardware` / `ro.board.platform` / `ro.boot.*`——这些属性参与 init/HAL 的硬件路径选择，native 层改写会破坏真实设备与模拟器的硬件初始化（BT/WiFi/HAL 启动），
+   这类键只在 Java 层（`SystemProperties.isSpoofedKey`）伪造。
+4. **验证**：
+```bash
+adb shell getprop ro.product.model     # 改机后立即返回伪造值，无需重启
+adb shell getprop ro.hardware         # 保持真实值（ranchu / gs101）
+```
+
+5. **进程域门控（关键，2026-09 实测）**：native 过滤只对 **App 域**（`untrusted_app` / `platform_app` / `priv_app` / `runas_app`）生效，实现见 `prop_spoof.cpp` 的 `is_app_domain()`（读取 `/proc/self/attr/current`，只缓存正结果并按 pid 失效）。
+   原因：zygote 启动时的 ART boot image 指纹校验读取 `ro.build.fingerprint`（以及 `ro.build.*`），如果 zygote / system_server / init 也拿到伪造值，会报
+   `NoClassDefFoundError: Class not found using the boot class loader` 导致 **zygote 崩溃、系统无法开机**。
+   因此系统进程保持真实值，App 进程（含其 native SDK）拿到伪造值。
+
+6. **三处读取 API 全部接入**：`__system_property_get`、`__system_property_read`、`__system_property_read_callback`
+   （`getprop` 命令走 `foreach + read_callback`，只补 `get` 不够）。
+
+实测结果（模拟器 emu64x，应用 55 项真机池参数）：
+```
+adb shell getprop ro.product.model                      # 系统域：真实值
+adb shell run-as <debuggable-app> getprop ro.product.model   # App 域：2201116SG（伪造值）
+adb shell run-as <debuggable-app> getprop ro.hardware        # ranchu（不受影响）
+adb logcat | grep -c nativeUpdateProperty               # 0（libspoof_jni 已随镜像打包）
+```
+
