@@ -277,18 +277,29 @@ make -j$(nproc)
 ```
 全量编译约 1-2 小时（取决于机器配置）。
 
+> **本仓库编译机参考构建**：`scripts/build_pixel.sh`（Pixel 6）/ `scripts/build_raven.sh`（Pixel 6 Pro），
+> `OUT_DIR=/root/out-pixel`，lunch `aosp_oriole-ap2a-userdebug`（BUILD_ID `AP2A.240905.003.F1`）；
+> 模拟器用 `scripts/emu_autoverify.sh`，`OUT_DIR=/root/out-emu`。
+> 产物在 `$OUT_DIR/target/product/<codename>/`：Pixel 为 `system.img` / `vendor.img` / `boot.img` / `vendor_boot.img` 等，
+> 模拟器为 `system-qemu.img`（模拟器启动镜像，内含 super）。模拟器改 system/vendor 后需 `m systemimage` 重打该镜像。
+
 ### Step 5：刷入真机
 ```bash
+# 0. 从编译机产物目录刷入时，先指定产物路径
+export ANDROID_PRODUCT_OUT=/root/out-pixel/target/product/oriole   # raven 换 raven 目录
+
 # 1. 解锁 bootloader（仅首次）
 adb reboot bootloader
 fastboot flashing unlock          # 手机上确认
 
 # 2. 刷写（首次 -W 清 userdata）
-fastboot flashall -W
+fastboot flashall -w
 
 # 3. 后续增量刷写（不清数据）
 fastboot flashall
 ```
+
+完整刷机指南（解锁、全量/增量、救砖、常见问题）：[FLASHING.md](FLASHING.md)。
 
 ---
 

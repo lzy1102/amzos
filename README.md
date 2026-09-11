@@ -126,10 +126,10 @@ adb -s <serial> shell am broadcast -a com.collector.app.COLLECT \
 
 详见 [collector-app/README.md](collector-app/README.md)。
 
-### 4.3 编译刷入改机系统（AOSP 设备）
+### 4.3 编译改机系统（AOSP 设备）
 
 ```bash
-# 1. 同步 AOSP 14 源码
+# 1. 同步 AOSP 14 源码（可用 scripts/exclude.xml 精简 manifest）
 repo init -u https://android.googlesource.com/platform/manifest -b android-14.0.0_r73
 repo sync -c -j8
 
@@ -142,16 +142,68 @@ cp -r aosp-spoof/packages/* ~/aosp/packages/
 
 # 3. 按 patches/01-28 修改现有文件
 
-# 4. 编译刷入
-cd ~/aosp && source build/envsetup.sh
-lunch aosp_oriole-userdebug    # Pixel 6
-make -j$(nproc)
-fastboot flashall -W
+# 4. 编译：本仓库编译机使用 scripts/ 下的脚本，OUT_DIR 指向独立输出目录
+bash scripts/build_pixel.sh          # Pixel 6 (oriole)
+bash scripts/build_raven.sh          # Pixel 6 Pro (raven)
 ```
 
-详见 [aosp-spoof/README.md](aosp-spoof/README.md)。
+关键构建参数（脚本已内置）：
 
-### 4.4 新建环境 + 跨设备迁移（核心流程）
+| 项 | 值 |
+|----|-----|
+| lunch | `aosp_oriole-ap2a-userdebug` / `aosp_raven-ap2a-userdebug` |
+| 构建命令 | `m -j8`，env：`ALLOW_MISSING_DEPENDENCIES=true DISABLE_DEXPREOPT_CHECK=true WITH_DEXPREOPT=false SELINUX_IGNORE_NEVERALLOWS=true` |
+| 输出目录 | Pixel：`/root/out-pixel`；模拟器：`/root/out-emu` |
+| BUILD_ID | `AP2A.240905.003.F1` |
+
+### 4.4 构建产物位置
+
+| 目标 | 产物目录 | 关键镜像 |
+|------|---------|---------|
+| 模拟器（emu64x） | `/root/out-emu/target/product/emu64x/` | `system-qemu.img`（1.6G，模拟器启动镜像，内含 super） |
+| Pixel 6（oriole） | `/root/out-pixel/target/product/oriole/` | 见下表 |
+| Pixel 6 Pro（raven） | `/root/out-pixel/target/product/raven/` | 见下表 |
+
+Pixel 产物（oriole / raven，可直接 `fastboot` 刷入）：
+
+| 镜像 | 大小 | 说明 |
+|------|------|------|
+| `system.img` | 895M | system 分区（framework.jar + SpoofManagerService） |
+| `vendor.img` | 674M / 677M | vendor 分区（HAL / 虚拟传感器 / 初始化） |
+| `boot.img` / `vendor_boot.img` | 64M / 64M | 内核 + ramdisk |
+| `system_ext.img` / `product.img` | 211M / 174M | system_ext / product 分区 |
+| `vendor_dlkm.img` | 47M | vendor 内核模块 |
+| `bootloader.img` / `radio.img` | 14M / 94M | bootloader / 基带 |
+| `dtbo.img` / `dtb.img` | 16M / 522K | 设备树 |
+| `vbmeta.img` / `vbmeta_system.img` | 8K / 4K | AVB 校验元数据（bootloader 解锁后可刷入改机镜像） |
+
+刷入真机（从编译机直接刷）：
+
+```bash
+adb reboot bootloader
+export ANDROID_PRODUCT_OUT=/root/out-pixel/target/product/oriole   # raven 换成 raven 目录
+fastboot flashall -w     # 首次；后续增量刷写 fastboot flashall
+```
+
+模拟器启动（无头，镜像自动取自 `OUT_DIR`）：
+
+```bash
+cd /root/aosp
+export OUT_DIR=/root/out-emu
+source build/envsetup.sh && lunch sdk_phone64_x86_64-ap2a-userdebug
+# 编译机上执行（脚本自动启动 AVD aosp_test、等到开机并验证 spoof 服务）
+bash scripts/emu_autoverify.sh
+```
+
+（`emu_autoverify.sh` 内路径为编译机约定，日志/报告写到 `/root/emu_auto.log`、`/root/emu_auto_report.txt`。）
+
+> 注意：改机走 dynamic partitions。改动 `system`/`vendor` 后需重打 `system-qemu.img`（模拟器实际启动镜像）才能生效，只执行 `m superimage` 不会刷新模拟器启动镜像，需 `m systemimage`（必要时加 `superimage`）。
+
+产物仅保存在编译机 `/root/out-*`，未纳入 git；需要时用 `scp` / `rsync` 拉取。
+
+完整刷机步骤（解锁 / 全量与增量刷入 / 救砖 / 常见问题）见 [aosp-spoof/FLASHING.md](aosp-spoof/FLASHING.md)。
+
+### 4.5 新建环境 + 跨设备迁移（核心流程）
 
 ```bash
 # 1. 从 param-server 拿参数（推荐：传代理 IP，地理参数完全自洽）
@@ -315,21 +367,14 @@ amzos/
 │   ├── gradlew / gradle/wrapper/            # Gradle 构建
 │   └── README.md
 │
-├── scripts/                                 # 编译机辅助脚本（108 个 .sh）
-│   ├── build_*.sh                           # AOSP 构建启动
-│   ├── check_*.sh                           # 构建环境/仓库健康检查
-│   ├── sync_*.sh                            # repo sync 同步管理
-│   ├── clone_*.sh                           # 缺失仓库补克隆
-│   ├── fix_*.sh / fix_*.py                  # 构建错误修复
-│   └── exclude.xml                          # repo 精简清单（剔除测试/未用设备）
-│
-├── fix_*.py / auto_*.sh                     # 根级构建修复工具（编译机使用）
-│   ├── auto_fix_build.py                    # 自动构建 + 循环修复主脚本
-│   ├── auto_sync_v*.sh                      # 自动同步
-│   ├── fix_aidl_*.py                        # AIDL 接口修复
-│   ├── fix_api_*.py                         # API 可见性/版本修复
-│   ├── fix_apex_*.py / fix_sdk_*.py         # APEX SDK 版本修复
-│   └── ...                                  # 详见各脚本头部注释
+├── scripts/                                 # 编译机辅助脚本
+│   ├── build_pixel.sh / build_raven.sh      # Pixel 6 / 6 Pro 全量构建
+│   ├── emu_autoverify.sh                    # 模拟器全自动启动 + 改机验证
+│   ├── emulator_autorun.sh                  # 模拟器无头启动 + 验证报告
+│   ├── rk_clone.sh / cf_clone.sh            # raviole-kernel / cuttlefish 浅克隆
+│   ├── exclude.xml                          # repo 精简清单（101 个 remove-project）
+│   ├── amzos-tools/                         # 构建调试期脚本归档（build/sync/fixes/patches）
+│   └── archive/                             # 一次性调试脚本打包留底
 │
 └── README.md                                # 本文档
 ```
@@ -375,6 +420,7 @@ amzos/
 | 部署参数服务器 | [param-server/README.md](param-server/README.md) |
 | 编译采集 App | [collector-app/README.md](collector-app/README.md) |
 | 部署 AOSP 改机系统 | [aosp-spoof/README.md](aosp-spoof/README.md) |
+| 刷机（解锁/刷入/救砖） | [aosp-spoof/FLASHING.md](aosp-spoof/FLASHING.md) |
 | 设备端 HTTP API | [aosp-spoof/README.md#七http-api](aosp-spoof/README.md) |
 | 28 个补丁文档 | [aosp-spoof/patches/](aosp-spoof/patches/) |
 | Play Integrity 四层拦截 | [Patch 25](aosp-spoof/patches/25_PlayIntegrityHook.md) + [Patch 26](aosp-spoof/patches/26_IntegrityNetIntercept.md) |
