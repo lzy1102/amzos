@@ -16,7 +16,8 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
-import android.os.FileDescriptor;
+import java.io.FileDescriptor;
+import java.util.Set;
 import android.os.RemoteException;
 import android.os.ResultReceiver;
 import android.os.ShellCallback;
@@ -52,8 +53,19 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
 
     private static final String TAG = "SpoofManagerService";
 
-    // persist 分区目录（survive factory reset）
-    private static final String SPOOF_DIR = "/persist/spoof";
+    // 持久目录：真机 /persist/spoof（factory reset 不丢），模拟器无 /persist 时回退 /data/system/spoof
+    private static final String SPOOF_DIR = resolveSpoofDir();
+
+    private static String resolveSpoofDir() {
+        try {
+            File persist = new File("/persist");
+            if (persist.isDirectory() && persist.canWrite()) {
+                return "/persist/spoof";
+            }
+        } catch (Throwable ignored) {
+        }
+        return "/data/system/spoof";
+    }
     private static final String CONFIG_FILE = SPOOF_DIR + "/spoof_config.json";
     private static final String PROFILES_FILE = "/system/etc/spoof/profiles.json";
     private static final String LOG_FILE = SPOOF_DIR + "/spoof.log";
@@ -84,6 +96,7 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
     private SpoofConfig mConfig;
     private List<JSONObject> mProfiles;   // 机型指纹库缓存
     private final Random mRandom = new Random();
+    private SpoofHttpServer mHttpServer;
 
     static {
         try {
@@ -104,6 +117,8 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
         mConfig = loadConfig();
         // 启动时立即应用一次，使开机即带改机值
         applyOverridesLocked(false);
+        mHttpServer = new SpoofHttpServer(mContext, this);
+        mHttpServer.start();
         // 初始化身份槽位管理器（同设备多身份秒切）
         IdentitySlot.getManager().setSlotManagerService(this);
         log("SpoofManagerService started, overrides=" + mConfig.overrides.size());
@@ -244,6 +259,8 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
             mConfig.overrides.clear();
             mConfig.profileName = null;
             applyOverridesLocked(false);
+        mHttpServer = new SpoofHttpServer(mContext, this);
+        mHttpServer.start();
             // 删除持久化配置
             new File(CONFIG_FILE).delete();
             // 清除 persist.spoof.* 镜像
@@ -352,7 +369,7 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
 
     private void enforceManage() {
         // 签名级权限：仅系统签名 App 与 shell(uid 2000) 可调用
-        mContext.enforceCallingOrSelfPermission(android.Manifest.permission.MANAGE_SPOOF, TAG);
+        mContext.enforceCallingOrSelfPermission("android.permission.MANAGE_SPOOF", TAG);
         // 允许 shell（cmd spoof 通过 shell 权限运行）
         if (android.os.Binder.getCallingUid() == android.os.Process.SHELL_UID
                 || android.os.Binder.getCallingUid() == android.os.Process.ROOT_UID) {
@@ -370,9 +387,15 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
         SpoofOverride.setAll(mConfig.overrides);
         SpoofOverride.markInitialized();
         // 2. persist.spoof.<key> 镜像（供其他进程的拦截点读取）
+        //    注意：超过属性长度上限(91字节)的值无法写入，跳过即可（如 arm64_features）
         for (Map.Entry<String, String> e : mConfig.overrides.entrySet()) {
             String mirrorKey = mirrorKey(e.getKey());
-            SystemProperties.set(mirrorKey, e.getValue());
+            try {
+                SystemProperties.set(mirrorKey, e.getValue());
+            } catch (Throwable t) {
+                Log.w(TAG, "skip mirror " + mirrorKey + " (len="
+                        + (e.getValue() == null ? 0 : e.getValue().length()) + "): " + t.getMessage());
+            }
         }
         // 3. 尝试 native 更新真实 ro.* 属性（让 getprop 也返回改机值）
         for (Map.Entry<String, String> e : mConfig.overrides.entrySet()) {

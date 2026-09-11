@@ -17,101 +17,135 @@ import android.os.SystemProperties;
 import android.spoof.SpoofConfig;
 import android.util.Log;
 
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpHandler;
-import com.sun.net.httpserver.HttpServer;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
+import java.io.File;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 
 /** @hide */
-public final class SpoofApiHandler implements HttpHandler {
+public final class SpoofApiHandler {
 
     private static final String TAG = "SpoofApiHandler";
     private static final int PORT = 8765;
 
     private final SpoofManagerService mService;
-    private HttpServer mServer;
+    private java.net.ServerSocket mServerSocket;
+    private Thread mAcceptThread;
+    private volatile boolean mRunning;
 
     public SpoofApiHandler(SpoofManagerService service) {
         mService = service;
     }
 
-    /** 启动 HttpServer 并注册路由；多次调用幂等 */
     public void start() {
-        if (mServer != null) {
+        if (mRunning) {
             Log.w(TAG, "start: already running on port " + PORT);
             return;
         }
         try {
-            // 0 表示绑定所有网卡，PC 端可通过局域网或 USB tethering 访问
-            mServer = HttpServer.create(new InetSocketAddress(PORT), 0);
-            // 注册 5 个根路径端点，简单直观：/ping /info /setup /backup /restore
-            mServer.createContext("/", this);
-            mServer.setExecutor(null); // 使用默认执行器
-            mServer.start();
+            mServerSocket = new java.net.ServerSocket();
+            mServerSocket.setReuseAddress(true);
+            mServerSocket.bind(new java.net.InetSocketAddress(PORT));
+            mRunning = true;
+            mAcceptThread = new Thread(() -> {
+                while (mRunning) {
+                    try {
+                        java.net.Socket socket = mServerSocket.accept();
+                        new Thread(() -> handleSocket(socket)).start();
+                    } catch (IOException e) {
+                        if (mRunning) Log.e(TAG, "accept failed", e);
+                    }
+                }
+            }, "SpoofApiHandler-accept");
+            mAcceptThread.setDaemon(true);
+            mAcceptThread.start();
             Log.i(TAG, "HTTP API server started on port " + PORT);
         } catch (IOException e) {
             Log.e(TAG, "start failed on port " + PORT, e);
-            mServer = null;
+            mServerSocket = null;
+            mRunning = false;
         }
     }
 
-    /** 关闭 HttpServer，释放端口 */
     public void stop() {
-        if (mServer != null) {
-            mServer.stop(0);
-            mServer = null;
-            Log.i(TAG, "HTTP API server stopped");
+        mRunning = false;
+        if (mServerSocket != null) {
+            try { mServerSocket.close(); } catch (IOException ignored) {}
+            mServerSocket = null;
         }
+        Log.i(TAG, "HTTP API server stopped");
     }
 
     // ============ 路由分发（5 个核心端点） ============
 
-    @Override
-    public void handle(HttpExchange exchange) throws IOException {
-        String path = exchange.getRequestURI().getPath();
-        String method = exchange.getRequestMethod();
+    private void handleSocket(java.net.Socket socket) {
         try {
-            if ("/ping".equals(path) && "GET".equals(method)) {
-                handleHealth(exchange);
-            } else if ("/info".equals(path) && "GET".equals(method)) {
-                handleGetDeviceInfo(exchange);
-            } else if ("/create".equals(path) && "POST".equals(method)) {
-                handleCreate(exchange);
-            } else if ("/backup".equals(path) && "POST".equals(method)) {
-                handleBackup(exchange);
-            } else if ("/restore".equals(path) && "POST".equals(method)) {
-                handleRestore(exchange);
-            } else if ("/download".equals(path) && "GET".equals(method)) {
-                handleDownload(exchange);
-            } else {
-                sendJson(exchange, 404, errJson("not_found", path));
+            java.io.InputStream in = socket.getInputStream();
+            java.io.OutputStream out = socket.getOutputStream();
+            java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+            String requestLine = reader.readLine();
+            if (requestLine == null || requestLine.isEmpty()) { socket.close(); return; }
+            String[] parts = requestLine.split(" ");
+            if (parts.length < 2) { socket.close(); return; }
+            String method = parts[0];
+            String rawPath = parts[1];
+            String path = rawPath;
+            String query = null;
+            int qIdx = rawPath.indexOf('?');
+            if (qIdx >= 0) { path = rawPath.substring(0, qIdx); query = rawPath.substring(qIdx + 1); }
+            java.util.Map<String, java.util.List<String>> reqHeaders = new java.util.HashMap<>();
+            String line;
+            int contentLength = 0;
+            String contentType = null;
+            while ((line = reader.readLine()) != null && !line.isEmpty()) {
+                int colon = line.indexOf(':');
+                if (colon > 0) {
+                    String k = line.substring(0, colon).trim();
+                    String v = line.substring(colon + 1).trim();
+                    reqHeaders.computeIfAbsent(k, kk -> new java.util.ArrayList<>()).add(v);
+                    if (k.equalsIgnoreCase("Content-Length")) { try { contentLength = Integer.parseInt(v); } catch (NumberFormatException ignored) {} }
+                    if (k.equalsIgnoreCase("Content-Type")) contentType = v;
+                }
             }
-        } catch (Exception e) {
-            Log.e(TAG, "handle failed: " + method + " " + exchange.getRequestURI(), e);
+            byte[] body = new byte[0];
+            if (contentLength > 0) {
+                char[] cbuf = new char[contentLength];
+                int read = 0;
+                while (read < contentLength) { int n = reader.read(cbuf, read, contentLength - read); if (n < 0) break; read += n; }
+                body = new String(cbuf, 0, read).getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+            }
+            SimpleExchange exchange = new SimpleExchange(method, path, query, reqHeaders, contentType, body, out, socket);
             try {
-                sendJson(exchange, 500, errJson("internal", e.getMessage()));
-            } catch (Exception ignored) {
-                // 响应已写则忽略
-            }
-        } finally {
-            exchange.close();
-        }
+                if ("/ping".equals(path) && "GET".equals(method)) handleHealth(exchange);
+                else if ("/info".equals(path) && "GET".equals(method)) handleGetDeviceInfo(exchange);
+                else if ("/create".equals(path) && "POST".equals(method)) handleCreate(exchange);
+                else if ("/backup".equals(path) && "POST".equals(method)) handleBackup(exchange);
+                else if ("/restore".equals(path) && "POST".equals(method)) handleRestore(exchange);
+                else if ("/download".equals(path) && "GET".equals(method)) handleDownload(exchange);
+                else sendJson(exchange, 404, errJson("not_found", path));
+            } catch (Exception e) {
+                Log.e(TAG, "handle failed: " + method + " " + rawPath, e);
+                try { sendJson(exchange, 500, errJson("internal", e.getMessage())); } catch (Exception ignored) {}
+            } finally { exchange.close(); }
+        } catch (Exception e) { Log.e(TAG, "handleSocket failed", e); try { socket.close(); } catch (IOException ignored) {} }
     }
 
     // ============ 1. GET /ping：探活 ============
 
-    private void handleHealth(HttpExchange exchange) throws IOException {
+    private void handleHealth(SimpleExchange exchange) throws Exception {
         SpoofConfig cfg = mService.getConfig();
         String profile = cfg.profileName != null ? cfg.profileName : "none";
         JSONObject resp = new JSONObject();
@@ -126,7 +160,7 @@ public final class SpoofApiHandler implements HttpHandler {
      * 返回设备识别信息，PC 端批量管理时用于识别具体设备。
      * 优先返回改机后的值（PC 端看到的是环境身份）。
      */
-    private void handleGetDeviceInfo(HttpExchange exchange) throws IOException {
+    private void handleGetDeviceInfo(SimpleExchange exchange) throws Exception {
         JSONObject resp = new JSONObject();
         SpoofConfig cfg = mService.getConfig();
         String model = cfg.overrides.get("ro.product.model");
@@ -179,7 +213,7 @@ public final class SpoofApiHandler implements HttpHandler {
      *   - "apply"（默认）：应用 overrides，新建环境
      *   - "reset"：清空所有覆盖，恢复真实参数（此时 overrides 等字段忽略）
      */
-    private void handleCreate(HttpExchange exchange) throws IOException {
+    private void handleCreate(SimpleExchange exchange) throws Exception {
         JSONObject req = new JSONObject(readBody(exchange));
         String action = req.optString("action", "apply");
 
@@ -354,7 +388,7 @@ public final class SpoofApiHandler implements HttpHandler {
      * 备份当前环境（身份 + App 数据 + KeyStore 密钥）到指定路径。
      * body: {"path":"/sdcard/master.spoofpkg","packages":["com.amazon.mShop.android.shopping"]}
      */
-    private void handleBackup(HttpExchange exchange) throws IOException {
+    private void handleBackup(SimpleExchange exchange) throws Exception {
         JSONObject req = new JSONObject(readBody(exchange));
         String path = req.optString("path", null);
         if (path == null || path.isEmpty()) {
@@ -396,7 +430,7 @@ public final class SpoofApiHandler implements HttpHandler {
      * 方式 B（指定路径，兼容旧版）：使用手机上已存在的文件
      *   {"path":"/sdcard/master.spoofpkg"}
      */
-    private void handleRestore(HttpExchange exchange) throws IOException {
+    private void handleRestore(SimpleExchange exchange) throws Exception {
         String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
         String path = "/sdcard/restore_" + System.currentTimeMillis() + ".spoofpkg";
 
@@ -439,7 +473,7 @@ public final class SpoofApiHandler implements HttpHandler {
     }
 
     /** 保存 multipart/form-data 上传的文件 */
-    private String saveMultipartFile(HttpExchange exchange, String destPath) throws IOException {
+    private String saveMultipartFile(SimpleExchange exchange, String destPath) throws Exception {
         String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
         String boundary = null;
         if (contentType != null) {
@@ -475,7 +509,7 @@ public final class SpoofApiHandler implements HttpHandler {
     }
 
     /** 读取请求体为字节数组（最大 50MB） */
-    private byte[] readBodyBytes(HttpExchange exchange) throws IOException {
+    private byte[] readBodyBytes(SimpleExchange exchange) throws Exception {
         InputStream is = exchange.getRequestBody();
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
@@ -499,7 +533,7 @@ public final class SpoofApiHandler implements HttpHandler {
      * 
      * 示例：curl http://<device-ip>:8765/download?path=/sdcard/master.spoofpkg -o master.spoofpkg
      */
-    private void handleDownload(HttpExchange exchange) throws IOException {
+    private void handleDownload(SimpleExchange exchange) throws Exception {
         String path = exchange.getRequestURI().getQuery();
         if (path == null || !path.startsWith("path=")) {
             sendJson(exchange, 400, errJson("bad_request", "path parameter required"));
@@ -538,7 +572,7 @@ public final class SpoofApiHandler implements HttpHandler {
     // ============ 工具方法 ============
 
     /** 读取请求体（最大 1MB 防止恶意大包） */
-    private String readBody(HttpExchange exchange) throws IOException {
+    private String readBody(SimpleExchange exchange) throws Exception {
         InputStream is = exchange.getRequestBody();
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
@@ -555,7 +589,7 @@ public final class SpoofApiHandler implements HttpHandler {
     }
 
     /** 发送 JSON 响应（统一 UTF-8 + CORS 头） */
-    private void sendJson(HttpExchange exchange, int code, String json) throws IOException {
+    private void sendJson(SimpleExchange exchange, int code, String json) throws Exception {
         byte[] data = json.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
         exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
@@ -574,5 +608,44 @@ public final class SpoofApiHandler implements HttpHandler {
         } catch (Exception ignored) {
         }
         return o.toString();
+    }
+
+    private static class SimpleExchange {
+        private final String method; private final String path; private final String query;
+        private final java.util.Map<String, java.util.List<String>> reqHeaders; private final String contentType;
+        private final byte[] body; private final java.io.OutputStream out; private final java.net.Socket socket;
+        private final java.util.Map<String, String> respHeaders = new java.util.HashMap<>(); private boolean headersSent = false;
+        SimpleExchange(String method, String path, String query, java.util.Map<String, java.util.List<String>> reqHeaders, String contentType, byte[] body, java.io.OutputStream out, java.net.Socket socket) {
+            this.method=method; this.path=path; this.query=query; this.reqHeaders=reqHeaders; this.contentType=contentType; this.body=body; this.out=out; this.socket=socket;
+        }
+        String getRequestMethod() { return method; }
+        java.net.URI getRequestURI() { try { return new java.net.URI(path + (query != null ? "?" + query : "")); } catch (Exception e) { return java.net.URI.create(path); } }
+        Headers getRequestHeaders() { return new Headers(reqHeaders); }
+        java.io.InputStream getRequestBody() { return new java.io.ByteArrayInputStream(body); }
+        Headers getResponseHeaders() { return new Headers(respHeaders, true); }
+        void sendResponseHeaders(int code, long length) throws Exception {
+            if (headersSent) return; headersSent=true;
+            String statusText = code==200?"OK":code==404?"Not Found":code==400?"Bad Request":code==500?"Internal Server Error":"OK";
+            StringBuilder sb=new StringBuilder();
+            sb.append("HTTP/1.1 ").append(code).append(" ").append(statusText).append("\r\n");
+            for (java.util.Map.Entry<String,String> e: respHeaders.entrySet()) sb.append(e.getKey()).append(": ").append(e.getValue()).append("\r\n");
+            sb.append("Content-Length: ").append(length).append("\r\n");
+            sb.append("Connection: close\r\n\r\n");
+            out.write(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)); out.flush();
+        }
+        java.io.OutputStream getResponseBody() { return out; }
+        void close() { try { socket.close(); } catch (IOException ignored) {} }
+        byte[] getBodyBytes() { return body; }
+        String getQuery() { return query; }
+    }
+    private static class Headers {
+        private final java.util.Map<String, ?> map; private final java.util.Map<String, String> singleMap;
+        Headers(java.util.Map<String, ?> map) { this.map=map; this.singleMap=null; }
+        Headers(java.util.Map<String, String> singleMap, boolean isSingle) { this.map=null; this.singleMap=singleMap; }
+        String getFirst(String key) {
+            if (singleMap != null) { for (java.util.Map.Entry<String,String> e: singleMap.entrySet()) if (e.getKey().equalsIgnoreCase(key)) return e.getValue(); return null; }
+            for (java.util.Map.Entry<String, ?> e: map.entrySet()) if (e.getKey().equalsIgnoreCase(key)) { Object v=e.getValue(); if (v instanceof java.util.List) { java.util.List<?> l=(java.util.List<?>)v; return l.isEmpty()?null:String.valueOf(l.get(0)); } return String.valueOf(v); } return null;
+        }
+        void set(String k, String v) { if (singleMap != null) singleMap.put(k,v); }
     }
 }

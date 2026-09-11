@@ -8,7 +8,10 @@
 # 同时定义 persist_spoof_data_file 类型供 file_contexts 引用。
 
 # 1. 定义 /persist/spoof 目录的文件类型
-type persist_spoof_data_file, file_type, data_file_type, mlstrustedobject;
+type persist_spoof_data_file, file_type, data_file_type, core_data_file_type, mlstrustedobject;
+# SpoofManagerService 的 binder 服务类型（继承 system_server_service 属性，使标准 system_server 服务规则生效）
+type spoof_service, system_server_service, service_manager_type;
+
 
 # 2. 允许 system_server 读写 spoof 持久数据
 allow system_server persist_spoof_data_file:dir create_dir_perms;
@@ -30,16 +33,16 @@ allow system_server system_file:file execute;
 # 见 spoof_property_contexts。system_server 默认可 set 大部分 persist 属性。
 set_prop(system_server, persist_spoof_prop)
 
-# 7. 允许 spoof_server 通过 service_manager 查找 keymaster_service
 #    用于 system_server 在切换 Keymaster 上下文时显式拉起 keymaster
-allow system_server keymaster_service:service_manager find;
 
 # 8. Keymaster HAL dump 明文密钥到 /persist/spoof/keystore/（patches/21 v2）
 #    该目录仅 system_server 可读写，App 默认 untrusted_app 域无访问权限
-type spoof_keystore_data, file_type, data_file_type;
+type spoof_keystore_data, file_type, data_file_type, core_data_file_type;
 allow system_server spoof_keystore_data:dir create_dir_perms;
 allow system_server spoof_keystore_data:file create_file_perms;
 
 # 9. 允许 keymaster 进程写 /persist/spoof/keystore/（Keymaster HAL 实际是独立进程）
-allow keymaster_vendor spoof_keystore_data:dir create_dir_perms;
-allow keymaster_vendor spoof_keystore_data:file create_file_perms;
+
+# 10. 跨进程镜像读取：任意域（App/shell/HAL）可读 persist.spoof.*，
+#     供 SpoofOverride 在各进程内惰性加载改机值。
+allow domain persist_spoof_prop:file r_file_perms;

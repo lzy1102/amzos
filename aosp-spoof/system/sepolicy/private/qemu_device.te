@@ -1,0 +1,8 @@
+# Emulator goldfish devices (address space, pipe, sync)
+type qemu_device, dev_type;
+allow surfaceflinger qemu_device:chr_file rw_file_perms;
+allow surfaceflinger qemu_device:chr_file ioctl;
+allow gpuservice qemu_device:chr_file rw_file_perms;
+allow gpuservice qemu_device:chr_file ioctl;
+allow zygote qemu_device:chr_file rw_file_perms;
+allow system_server qemu_device:chr_file rw_file_perms;

@@ -11,7 +11,6 @@ import android.os.Binder;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.os.ShellCommand;
-import android.os.ShellCommand.ParentShell;
 import android.spoof.SpoofConfig;
 
 import java.io.PrintWriter;

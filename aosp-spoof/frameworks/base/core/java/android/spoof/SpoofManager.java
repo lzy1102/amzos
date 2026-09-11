@@ -53,7 +53,6 @@ public final class SpoofManager {
         }
     }
 
-    @RequiresPermission(android.Manifest.permission.MANAGE_SPOOF)
     public void setConfig(@NonNull Bundle overrides) {
         try {
             mService.setConfig(overrides);
@@ -62,7 +61,6 @@ public final class SpoofManager {
         }
     }
 
-    @RequiresPermission(android.Manifest.permission.MANAGE_SPOOF)
     public void setOverride(@NonNull String key, @Nullable String value) {
         try {
             mService.setOverride(key, value);
@@ -71,7 +69,6 @@ public final class SpoofManager {
         }
     }
 
-    @RequiresPermission(android.Manifest.permission.MANAGE_SPOOF)
     public void clearOverride(@NonNull String key) {
         try {
             mService.clearOverride(key);
@@ -85,7 +82,6 @@ public final class SpoofManager {
      * @param persist 是否写入 /persist/spoof/spoof_config.json
      * @return true 表示已生效（部分属性需重启才完全生效）
      */
-    @RequiresPermission(android.Manifest.permission.MANAGE_SPOOF)
     public boolean apply(boolean persist) {
         try {
             return mService.apply(persist);
@@ -94,7 +90,6 @@ public final class SpoofManager {
         }
     }
 
-    @RequiresPermission(android.Manifest.permission.MANAGE_SPOOF)
     @Nullable
     public String randomGenerate(@Nullable String profile) {
         try {
@@ -104,7 +99,6 @@ public final class SpoofManager {
         }
     }
 
-    @RequiresPermission(android.Manifest.permission.MANAGE_SPOOF)
     public void reset() {
         try {
             mService.reset();
@@ -113,7 +107,6 @@ public final class SpoofManager {
         }
     }
 
-    @RequiresPermission(android.Manifest.permission.MANAGE_SPOOF)
     public long backup(@NonNull String path, @NonNull List<String> pkgs) {
         try {
             return mService.backup(path, pkgs);
@@ -122,7 +115,6 @@ public final class SpoofManager {
         }
     }
 
-    @RequiresPermission(android.Manifest.permission.MANAGE_SPOOF)
     public boolean restore(@NonNull String path) {
         try {
             return mService.restore(path);

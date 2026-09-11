@@ -29,6 +29,23 @@ public final class SpoofOverride {
 
     private static final String TAG = "SpoofOverride";
 
+    // 跨进程镜像属性前缀：SpoofManagerService 会把每个 override 写成
+    // persist.spoof.<key 中的 '.' 换成 '_'>，其他进程按需读取该镜像
+    private static final String MIRROR_PREFIX = "persist.spoof.";
+
+    // x86_64 模拟器上不改 CPU ABI，否则系统按 arm64 解包原生库会失败(-113)
+    private static volatile int sRealAbiX86 = -1;
+
+    private static boolean isX86Device() {
+        int v = sRealAbiX86;
+        if (v < 0) {
+            String abi = SystemProperties.getRaw("ro.product.cpu.abilist", "");
+            v = abi.contains("x86") ? 1 : 0;
+            sRealAbiX86 = v;
+        }
+        return v == 1;
+    }
+
     // 全局覆盖表（key 为 system property 名，如 ro.product.model）
     private static final ArrayMap<String, String> sOverrides = new ArrayMap<>();
 
@@ -84,9 +101,14 @@ public final class SpoofOverride {
      */
     @Nullable
     public static String getOverride(@NonNull String key) {
-        synchronized (sOverrides) {
-            return sOverrides.get(key);
+        if (key.startsWith("ro.product.cpu.") && isX86Device()) {
+            return null;
         }
+        synchronized (sOverrides) {
+            String v = sOverrides.get(key);
+            if (v != null) return v;
+        }
+        return readMirror(key);
     }
 
     /**
@@ -95,9 +117,20 @@ public final class SpoofOverride {
      */
     @NonNull
     public static String get(@NonNull String key, @NonNull String fallback) {
-        synchronized (sOverrides) {
-            String v = sOverrides.get(key);
-            return v != null ? v : fallback;
+        String v = getOverride(key);
+        return v != null ? v : fallback;
+    }
+
+    /** 读取持久化镜像属性（走 getRaw，避免被 SystemProperties.get 的拦截递归） */
+    @Nullable
+    private static String readMirror(@NonNull String key) {
+        String mirror = key.startsWith(MIRROR_PREFIX)
+                ? key : MIRROR_PREFIX + key.replace('.', '_');
+        try {
+            String v = SystemProperties.getRaw(mirror, null);
+            return (v == null || v.isEmpty()) ? null : v;
+        } catch (Throwable t) {
+            return null;
         }
     }
 

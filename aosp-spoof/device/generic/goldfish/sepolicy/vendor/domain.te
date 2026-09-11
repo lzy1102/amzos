@@ -1,0 +1,7 @@
+allow domain qemu_device:chr_file rw_file_perms;
+
+get_prop(domain, vendor_qemu_prop)
+
+# surfaceflinger dlopens vendor HAL libs under /vendor/lib(64)/hw (gralloc.ranchu, mapper impl)
+allow surfaceflinger vendor_file:dir r_dir_perms;
+allow surfaceflinger vendor_file:file { read open getattr map execute_no_trans };

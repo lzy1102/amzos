@@ -1,0 +1,261 @@
+java_defaults { name: "cts_defaults"}
+java_defaults { name: "mts-target-sdk-version-current"}
+java_defaults { name: "cts_error_prone_rules"}
+java_defaults { name: "cts_support_defaults"}
+java_library { name: "compatibility-host-util" }
+java_library { name: "cts-tradefed" }
+java_library { name: "tradefed" }
+java_library { name: "cts-install-lib-host" }
+java_library { name: "cts-statsd-atom-host-test-utils" }
+java_library { name: "compatibility-tradefed" }
+java_library { name: "cts-shim-host-lib" }
+java_library { name: "json" }
+java_library { name: "vogarexpectlib" }
+java_library { name: "car-cts-host-util" }
+java_library { name: "compatibility-device-util-axt" }
+java_library { name: "cts-host-utils" }
+java_library { name: "cts-core-test-runner-axt" }
+java_library { name: "cts-healthconnect-utils" }
+java_library { name: "cts-install-lib" }
+java_library { name: "cts-keystore-test-util" }
+java_library { name: "cts-rollback-lib" }
+java_library { name: "ctstestrunner-axt" }
+java_library { name: "ctstestserver" }
+java_library { name: "Harrier" }
+java_library { name: "Nene" }
+cc_library { name: "libnativetesthelper_jni" }
+cc_defaults { name: "fuzzer_disable_leaks" }
+cc_defaults { name: "libstagefright_fuzzer_defaults" }
+java_defaults { name: "service_fuzzer_defaults" }
+cc_defaults { name: "libsurfaceflinger_mocks_defaults" }
+cc_library_host_static { name: "libcom.android.sysprop.tests" }
+rust_library {
+    name: "libauthgraph_core_test",
+    host_supported: true,
+    vendor_available: true,
+    crate_name: "authgraph_core_test",
+    srcs: ["stub.rs"],
+}
+cc_library { name: "authgraph_core_test" }
+rust_library {
+    name: "libkmr_tests",
+    host_supported: true,
+    vendor_available: true,
+    crate_name: "kmr_tests",
+    srcs: ["stub.rs"],
+}
+java_library { name: "kmr_tests" }
+java_library { name: "core-java-9-compatibility-tests" }
+java_library { name: "core-java-9-language-tests" }
+java_library { name: "core-java-11-language-tests" }
+java_library { name: "core-java-17-language-tests" }
+cc_genrule {
+    name: "BluetoothPacketParserTestPacketPdlGen_h",
+    host_supported: true,
+    srcs: ["stub_placeholder.txt"],
+    out: ["BluetoothPacketParserTestPacketPdlGen_h.h"],
+    cmd: "touch $(out)",
+}
+filegroup {
+    name: "neuralnetworks_generated_AIDL_V2_example",
+    srcs: ["neuralnetworks_generated_AIDL_V2_example.stub"],
+}
+filegroup {
+    name: "neuralnetworks_generated_AIDL_V3_example",
+    srcs: ["neuralnetworks_generated_AIDL_V3_example.stub"],
+}
+filegroup {
+    name: "neuralnetworks_generated_V1_0_example",
+    srcs: ["neuralnetworks_generated_V1_0_example.stub"],
+}
+filegroup {
+    name: "neuralnetworks_generated_V1_1_example",
+    srcs: ["neuralnetworks_generated_V1_1_example.stub"],
+}
+filegroup {
+    name: "neuralnetworks_generated_V1_2_example",
+    srcs: ["neuralnetworks_generated_V1_2_example.stub"],
+}
+filegroup {
+    name: "neuralnetworks_generated_V1_3_example",
+    srcs: ["neuralnetworks_generated_V1_3_example.stub"],
+}
+cc_library { name: "lib_mock_bpf" }
+cc_library { name: "libnetd_test_tun_interface" }
+cc_library { name: "libnetd_test_utils" }
+java_library { name: "cts-install-lib-java" }
+java_library { name: "DocumentsUIPerfTests-lib" }
+java_library { name: "cts-companion-common" }
+java_library { name: "cts-companion-uicommon" }
+java_library { name: "cts-wm-util" }
+java_library { name: "device-time-shell-utils" }
+java_library { name: "permission-test-util-lib" }
+java_library { name: "print-test-util-lib" }
+cc_library { name: "VtsHalHidlTestUtils" }
+android_library {
+    name: "launcher-testing-shared",
+    sdk_version: "current",
+    min_sdk_version: "26",
+    manifest: "launcher_testing_shared/AndroidManifest.xml",
+    resource_dirs: [],
+    srcs: [
+        "launcher_testing_shared/com/android/launcher3/testing/shared/HotseatCellCenterRequest.java",
+        "launcher_testing_shared/com/android/launcher3/testing/shared/ResourceUtils.java",
+        "launcher_testing_shared/com/android/launcher3/testing/shared/TestInformationRequest.java",
+        "launcher_testing_shared/com/android/launcher3/testing/shared/TestProtocol.java",
+        "launcher_testing_shared/com/android/launcher3/testing/shared/WorkspaceCellCenterRequest.java",
+    ],
+}
+java_library { name: "CtsAppSearchTestUtils" }
+java_library { name: "android.telephony.mockmodem" }
+java_library { name: "tv-test-common" }
+java_library { name: "PlatformComposeSceneTransitionLayoutTestsUtils" }
+cc_library { name: "TestApp" }
+java_library { name: "compatibility-device-util-axt-minus-dexmaker" }
+java_library { name: "cts-net-utils" }
+java_library { name: "TetheringIntegrationTestsLatestSdkLib" }
+java_library { name: "TetheringTestsLatestSdkLib" }
+java_library { name: "adservices-ui-cts-root-test-lib" }
+java_library { name: "CtsSurfaceValidatorLib" }
+java_library { name: "common-platform-scenario-tests" }
+cc_library { name: "libminikin-tests-util" }
+cc_library { name: "VtsHalHidlTargetTestBase" }
+java_library { name: "android.fmq.test-impl" }
+java_library { name: "android.fmq.test-ndk" }
+rust_library {
+    name: "libbinder_random_parcel_rs",
+    host_supported: true,
+    vendor_available: true,
+    crate_name: "binder_random_parcel_rs",
+    srcs: ["stub.rs"],
+}
+java_library { name: "binder_random_parcel_rs" }
+java_library { name: "Robolectric-aosp-plugins" }
+cc_library { name: "nativetesthelper" }
+java_library { name: "tv-test-common-robo" }
+cc_library { name: "libtestUtil" }
+cc_library { name: "libBionicCtsGtestMain" }
+cc_library { name: "libsurfaceflingerflags_test" }
+java_library { name: "ActivityContext" }
+java_library { name: "StatsdTestUtils" }
+cc_library_headers { name: "libsurfaceflinger_mocks_headers" }
+cc_library { name: "libbinder_random_parcel" }
+java_library { name: "binderReadParcelIface-java" }
+java_library { name: "CtsVirtualDeviceCommonLib" }
+java_library { name: "cts-input-lib" }
+java_library { name: "CtsNetHttpTestsLib" }
+java_library { name: "microdroid_gki-android14-6.1_kernel_signed" }
+filegroup { name: "BluetoothPacketParserTestPacketTestSources" }
+java_library { name: "com.android.apex.vendor.foo.with_vintf" }
+filegroup {
+    name: "bpfLoadTpProg.o",
+    srcs: ["bpfLoadTpProg_o.stub"],
+}
+filegroup {
+    name: "com.android.apex.test.sharedlibs_generated.v1.libvX_prebuilt",
+    srcs: ["com_android_apex_test_sharedlibs_generated_v1_libvX_prebuilt.stub"],
+}
+filegroup {
+    name: "com.android.apex.test.sharedlibs_generated.v2.libvY_prebuilt",
+    srcs: ["com_android_apex_test_sharedlibs_generated_v2_libvY_prebuilt.stub"],
+}
+filegroup {
+    name: "libvtswidevine-x86-prebuilts",
+    srcs: ["libvtswidevine-x86-prebuilts.stub"],
+}
+filegroup {
+    name: "libvtswidevine-x86_64-prebuilts",
+    srcs: ["libvtswidevine-x86_64-prebuilts.stub"],
+}
+java_library { name: "annotations-test" }
+java_library { name: "cts-dalvik-device-test-runner" }
+java_library { name: "filesystemstest" }
+java_library { name: "microdroid_gki_modules-6.1-arm64" }
+java_library { name: "parameter-metadata-test" }
+java_library { name: "vhal_test_json" }
+java_library { name: "vhal_test_override_json" }
+java_library { name: "CtsAppThatRequestsLocationPermission29" }
+java_library { name: "CtsHostsideTestsAppSecurityUtil" }
+java_library { name: "CtsSdkProviderAppWithoutSdkProviderClassNameProperty" }
+java_library { name: "HealthFitnessCtsTestApp" }
+java_library { name: "HealthFitnessCtsTestApp2" }
+java_library { name: "StagedInstallTestApexV2" }
+java_library { name: "StagedInstallTestApexV2_WrongSha" }
+java_library { name: "com.android.cts.helpers.aosp" }
+filegroup { name: "libsurfaceflinger_mock_sources" }
+cc_library { name: "TestAppAv1" }
+java_library { name: "TetheringTestsJarJarRules" }
+java_library { name: "apex.test" }
+cc_library { name: "TestAppACrashingV2" }
+cc_library { name: "TestAppAv2" }
+prebuilt_etc {
+    name: "sample_prebuilt_file",
+    src: "stub_placeholder.txt",
+}
+android_app_certificate {
+    name: "apex.test.certificate",
+    certificate: "stub_placeholder.txt",
+}
+apex_key {
+    name: "apex.test.key",
+    public_key: "stub_placeholder.txt",
+    private_key: "stub_placeholder.txt",
+}
+
+java_defaults { name: "aconfig_lib_cc_static_link.defaults" }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+java_defaults { name: "service-art-removed.api.system.latest" }
+
+java_defaults { name: "service-art.api.system.latest" }
+
+java_defaults { name: "service-media-s-removed.api.system.latest" }
+
+java_defaults { name: "service-media-s.api.system.latest" }
+
+java_defaults { name: "service-permission-removed.api.system.latest" }
+
+java_defaults { name: "service-permission.api.system.latest" }
+
+java_defaults { name: "service-rkp-removed.api.system.latest" }
+
+java_defaults { name: "service-rkp.api.system.latest" }
+
+
+
+

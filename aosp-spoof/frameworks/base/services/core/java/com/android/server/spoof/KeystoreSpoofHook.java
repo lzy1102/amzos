@@ -29,7 +29,6 @@ import java.nio.file.Files;
 import java.security.Key;
 import java.security.KeyFactory;
 import java.security.spec.PKCS8EncodedKeySpec;
-import javax.crypto.SecretKeySpec;
 
 /** @hide */
 public final class KeystoreSpoofHook {
@@ -116,15 +115,29 @@ public final class KeystoreSpoofHook {
      *
      * bits 优先取 meta.size * 8，缺失时退回 encoded.length * 8。
      */
+    // javax.crypto 不在 services.core 编译 classpath；运行时经反射加载。
+    private static Key newSecretKeySpec(byte[] encoded, String algo) {
+        try {
+            java.lang.reflect.Constructor<?> ctor = Class
+                .forName("javax.crypto.spec.SecretKeySpec")
+                .getConstructor(byte[].class, String.class);
+            return (Key) ctor.newInstance(encoded, algo);
+        } catch (RuntimeException re) {
+            throw re;
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
     private static Key buildKey(String algorithm, byte[] encoded, JSONObject meta) {
         try {
             switch (algorithm.toUpperCase()) {
                 case "AES":
-                    return new SecretKeySpec(encoded, "AES");
+                    return newSecretKeySpec(encoded, "AES");
                 case "HMAC": {
                     int bits = meta.optInt("size", 0);
                     if (bits <= 0) bits = encoded.length;
-                    return new SecretKeySpec(encoded, "HmacSHA" + (bits * 8));
+                    return newSecretKeySpec(encoded, "HmacSHA" + (bits * 8));
                 }
                 case "RSA":
                     return KeyFactory.getInstance("RSA")

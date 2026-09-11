@@ -172,5 +172,13 @@ public final class GaidSpoofHook {
         @Override public void dumpAsync(FileDescriptor fd, String[] args) {}
         @Override public void linkToDeath(DeathRecipient recipient, int flags) {}
         @Override public boolean unlinkToDeath(DeathRecipient recipient, int flags) { return false; }
+        @Override
+        public void shellCommand(java.io.FileDescriptor in,
+                java.io.FileDescriptor out, java.io.FileDescriptor err,
+                String[] args, android.os.ShellCallback callback,
+                android.os.ResultReceiver resultReceiver) {
+            // GAID 伪造 binder 不响应 shell 命令
+            if (resultReceiver != null) resultReceiver.send(0, null);
+        }
     }
 }

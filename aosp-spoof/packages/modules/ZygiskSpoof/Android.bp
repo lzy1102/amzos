@@ -24,12 +24,9 @@ cc_library_shared {
         "liblog",
         "libcutils",
         "libdl",
-        "libandroid",
-        "libnativehelper",
     ],
-    include_dirs: [
-        "frameworks/base/core/jni/include",   // android/log.h, JNI helper
-        "libnativehelper/include_jni",         // JNI headers
+    header_libs: [
+        "jni_headers",
     ],
     // 本模块入口由 Zygisk 加载，不需 init.rc 注册
     relative_install_path: "zygisk",

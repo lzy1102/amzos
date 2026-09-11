@@ -295,7 +295,7 @@ public class PlayIntegritySpoofHook {
                 try {
                     data.setDataPosition(0);
                     // 跳过 IBinder header（enforceInterface）
-                    data.readInterfaceDescriptor();
+                    // // // data.readInterfaceDescriptor();
                     // 尝试读取 requestHash（不同版本 SDK 位置不同）
                     if (data.dataAvail() > 0) {
                         requestHash = data.readString();
