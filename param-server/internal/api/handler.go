@@ -11,7 +11,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"param-server/internal/devpool"
 	"param-server/internal/generator"
+	"param-server/internal/geoip"
 	"param-server/internal/model"
 	"param-server/internal/store"
 )
@@ -20,11 +22,13 @@ import (
 type Handler struct {
 	gen   *generator.Generator
 	store *store.Store
+	pool  *devpool.Pool
+	geo   *geoip.Lookup
 }
 
 // New 创建 API Handler
-func New(gen *generator.Generator, s *store.Store) *Handler {
-	return &Handler{gen: gen, store: s}
+func New(gen *generator.Generator, s *store.Store, pool *devpool.Pool, geo *geoip.Lookup) *Handler {
+	return &Handler{gen: gen, store: s, pool: pool, geo: geo}
 }
 
 // Register 注册路由
@@ -61,6 +65,7 @@ func (h *Handler) Register(r *gin.Engine, apiKey string) {
 		v1.POST("/profiles/upload", h.uploadProfile)
 		v1.POST("/validate", h.validate)
 		v1.GET("/issued", h.listIssued)
+		h.registerDevices(v1)
 	}
 }
 

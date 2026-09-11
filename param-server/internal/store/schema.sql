@@ -30,3 +30,14 @@ CREATE TABLE IF NOT EXISTS meta (
     value TEXT
 );
 
+
+-- 真机设备库取号记录（deviceinfo-sim-10000.json）
+CREATE TABLE IF NOT EXISTS issued_devices (
+    android_id  TEXT PRIMARY KEY,
+    imei        TEXT,
+    template_id TEXT,
+    issued_at   TEXT NOT NULL,
+    issued_to   TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_dev_template ON issued_devices(template_id);

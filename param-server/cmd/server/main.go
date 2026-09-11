@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"param-server/internal/api"
+	"param-server/internal/devpool"
 	"param-server/internal/generator"
 	"param-server/internal/geoip"
 	"param-server/internal/model"
@@ -24,6 +25,7 @@ func main() {
 		countriesPath = flag.String("countries", "data/countries.json", "countries database path")
 		dbPath     = flag.String("db", "data/issued.db", "sqlite database path")
 		mmdbPath   = flag.String("mmdb", "", "MaxMind GeoLite2-City.mmdb path (optional, enables IP-based geo derivation)")
+		devicesPath = flag.String("devices", "", "device info pool path (optional, e.g. data/deviceinfo-sim-10000.json)")
 	)
 	flag.Parse()
 
@@ -50,6 +52,18 @@ func main() {
 		log.Fatalf("load countries: %v", err)
 	}
 	log.Printf("loaded %d countries from %s", len(countries), *countriesPath)
+
+	// 加载真机设备库（可选）
+	var pool *devpool.Pool
+	if *devicesPath != "" {
+		loaded, lerr := devpool.Load(*devicesPath)
+		if lerr != nil {
+			log.Printf("warning: load device pool failed: %v", lerr)
+		} else {
+			pool = loaded
+			log.Printf("loaded %d devices from %s", pool.Count(), *devicesPath)
+		}
+	}
 
 	// 打开 SQLite
 	s, err := store.New(*dbPath)
@@ -101,7 +115,7 @@ func main() {
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery())
 
-	h := api.New(gen, s)
+	h := api.New(gen, s, pool, geo)
 	h.Register(r, *apiKey)
 
 	log.Printf("param-server listening on %s", *addr)

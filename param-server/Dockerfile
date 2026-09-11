@@ -2,6 +2,8 @@
 FROM golang:1.21-alpine AS builder
 
 WORKDIR /build
+ENV GOPROXY=https://mirrors.aliyun.com/goproxy/,direct
+ENV GOSUMDB=off
 
 # 先复制依赖文件，利用 Docker 层缓存
 COPY go.mod go.sum* ./
@@ -35,4 +37,4 @@ VOLUME ["/app/data"]
 EXPOSE 8000
 
 ENTRYPOINT ["/app/param-server"]
-CMD ["-addr=:8000", "-profiles=/app/data/profiles-database.json", "-countries=/app/data/countries.json", "-db=/app/data/issued.db"]
+CMD ["-addr=:8000", "-profiles=/app/data/profiles-database.json", "-countries=/app/data/countries.json", "-devices=/app/data/deviceinfo-sim-10000.json", "-db=/app/data/issued.db"]

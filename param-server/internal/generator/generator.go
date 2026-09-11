@@ -248,7 +248,7 @@ func (g *Generator) generateOnce(profile model.Profile, country model.Country) (
 	lon := randRange(country.LonMin, country.LonMax)
 
 	// 电话号码：国家码 + 10 位随机
-	line1 := fmt.Sprintf("+%s1%09d", countryDialCode(country.ISO), g.rng.Intn(1000000000))
+	line1 := fmt.Sprintf("+%s1%09d", CountryDialCode(country.ISO), g.rng.Intn(1000000000))
 
 	p := &model.Params{
 		// Build
@@ -314,11 +314,11 @@ func (g *Generator) generateOnce(profile model.Profile, country model.Country) (
 		SubscriberID:    imsi,
 
 		// Network
-		NetworkClass:        networkClass(op.NetworkType),
+		NetworkClass:        NetworkClass(op.NetworkType),
 		NetworkCountryISO:   country.ISO,
 		NetworkOperator:     mccMNC,
 		NetworkOperatorName: op.Name,
-		NetworkType:         networkTypeCode(op.NetworkType),
+		NetworkType:         NetworkTypeCode(op.NetworkType),
 		NetworkTypeName:     op.NetworkType,
 		PhoneType:           1, // PHONE_TYPE_GSM
 		CID:                 fmt.Sprintf("%d", g.rng.Intn(65535)),
@@ -474,7 +474,7 @@ func randRange(min, max float64) float64 {
 	return min + rand.Float64()*(max-min)
 }
 
-func networkClass(netType string) int {
+func NetworkClass(netType string) int {
 	switch netType {
 	case "NR":
 		return 5 // NETWORK_CLASS_5_G
@@ -491,7 +491,7 @@ func networkClass(netType string) int {
 	}
 }
 
-func networkTypeCode(netType string) int {
+func NetworkTypeCode(netType string) int {
 	switch netType {
 	case "NR":
 		return 20 // NETWORK_TYPE_NR
@@ -522,7 +522,7 @@ func genSSID(brand string, rng *rand.Rand) string {
 	return fmt.Sprintf("%s_%04X", prefix, rng.Intn(0xFFFF))
 }
 
-func countryDialCode(iso string) string {
+func CountryDialCode(iso string) string {
 	codes := map[string]string{
 		"us": "1", "cn": "86", "jp": "81", "kr": "82", "gb": "44",
 		"de": "49", "fr": "33", "in": "91", "br": "55", "ru": "7",

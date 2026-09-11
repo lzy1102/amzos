@@ -17,6 +17,8 @@ services:
       # 挂载 GeoLite2-City.mmdb（IP 地理位置库，可选，未挂载则禁用 IP 派生）
       # 下载地址：https://dev.maxmind.com/geoip/geolite2-free-geolocation-database
       - ./data/GeoLite2-City.mmdb:/app/data/GeoLite2-City.mmdb:ro
+      # 真机设备库（10000 台真机改机参数）
+      - ./data/deviceinfo-sim-10000.json:/app/data/deviceinfo-sim-10000.json:ro
     command:
       - "-addr=:8000"
       - "-api-key=${PARAM_SERVER_API_KEY:-change-me-in-production}"
@@ -24,6 +26,7 @@ services:
       - "-countries=/app/data/countries.json"
       - "-db=/app/data/issued.db"
       - "-mmdb=/app/data/GeoLite2-City.mmdb"
+      - "-devices=/app/data/deviceinfo-sim-10000.json"
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:8000/api/v1/health"]
       interval: 30s

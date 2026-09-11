@@ -167,3 +167,58 @@ func scanRows(rows *sql.Rows) ([]model.IssuedRecord, error) {
 	}
 	return out, rows.Err()
 }
+
+// ---- 真机设备库取号记录 ----
+
+// DeviceIssued 该设备是否已取号
+func (s *Store) DeviceIssued(androidID string) bool {
+	const q = `SELECT 1 FROM issued_devices WHERE android_id = ? LIMIT 1`
+	var one int
+	err := s.db.QueryRow(q, androidID).Scan(&one)
+	return err == nil
+}
+
+// RecordDevice 记录取号（重复取号则更新时间/归属）
+func (s *Store) RecordDevice(androidID, imei, templateID, issuedTo string) error {
+	const q = `INSERT INTO issued_devices(android_id, imei, template_id, issued_at, issued_to)
+	           VALUES(?, ?, ?, ?, ?)
+	           ON CONFLICT(android_id) DO UPDATE SET
+	             imei=excluded.imei,
+	             template_id=excluded.template_id,
+	             issued_at=excluded.issued_at,
+	             issued_to=excluded.issued_to`
+	_, err := s.db.Exec(q, androidID, imei, templateID,
+		time.Now().UTC().Format(time.RFC3339), issuedTo)
+	if err != nil {
+		return fmt.Errorf("insert issued_devices: %w", err)
+	}
+	return nil
+}
+
+// DeviceIssuedCount 已取号总数
+func (s *Store) DeviceIssuedCount() (int64, error) {
+	const q = `SELECT COUNT(*) FROM issued_devices`
+	var n int64
+	err := s.db.QueryRow(q).Scan(&n)
+	return n, err
+}
+
+// DeviceIssuedCountByTemplate 各模板已取号数
+func (s *Store) DeviceIssuedCountByTemplate() (map[string]int64, error) {
+	const q = `SELECT template_id, COUNT(*) FROM issued_devices GROUP BY template_id`
+	rows, err := s.db.Query(q)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var t string
+		var n int64
+		if err := rows.Scan(&t, &n); err != nil {
+			return nil, err
+		}
+		out[t] = n
+	}
+	return out, rows.Err()
+}
