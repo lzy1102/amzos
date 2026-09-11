@@ -53,3 +53,9 @@ collector-app/.cxx/
 # IDE 工作目录（Trae 规划/草稿，已被各子模块 README 取代，不跟踪）
 # ============================================================================
 .trae/documents/
+
+# 大数据文件与工具目录（不入库，服务器保留）
+Amazon2812.apk
+deviceinfo_sim_10000.json
+.omo/
+.env

@@ -19,3 +19,6 @@ data/*.mmdb
 # OS
 .DS_Store
 Thumbs.db
+
+# 真机设备库数据（45MB，不入库）
+data/deviceinfo-sim-10000.json
