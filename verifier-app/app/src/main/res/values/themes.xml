@@ -1,0 +1,11 @@
+<resources>
+
+    <style name="Theme.SpoofVerifier" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/md_primary</item>
+        <item name="android:colorPrimaryDark">@color/md_primary_dark</item>
+        <item name="android:colorAccent">@color/md_accent</item>
+        <item name="android:windowBackground">@color/bg_window</item>
+        <item name="android:statusBarColor">@color/md_primary_dark</item>
+    </style>
+
+</resources>

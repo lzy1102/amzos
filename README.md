@@ -51,6 +51,7 @@
 | **AOSP 改机系统** | [aosp-spoof/](aosp-spoof/) | AOSP 14 framework + HAL + SELinux | [README](aosp-spoof/README.md) |
 | **参数服务器** | [param-server/](param-server/) | Go + Gin + SQLite + Docker | [README](param-server/README.md) |
 | **真机采集 App** | [collector-app/](collector-app/) | Android (Java) + Gradle | [README](collector-app/README.md) |
+| **改机验证器** | [verifier-app/](verifier-app/) | Android (Java, 无第三方依赖) | [README](verifier-app/README.md) |
 
 ---
 
@@ -367,8 +368,14 @@ amzos/
 │   ├── gradlew / gradle/wrapper/            # Gradle 构建
 │   └── README.md
 │
+├── verifier-app/                            # 改机验证器 App（Android，无第三方依赖）
+│   ├── app/                                 # APK 源码（Build/Telephony/WiFi/蓝牙/传感器）
+│   ├── gradlew / gradle/wrapper/            # Gradle 构建
+│   └── README.md
+│
 ├── scripts/                                 # 编译机辅助脚本
 │   ├── build_pixel.sh / build_raven.sh      # Pixel 6 / 6 Pro 全量构建
+│   ├── build_verifier.sh                    # 验证器 APK 构建（aapt2/javac/d8，无需 Gradle）
 │   ├── emu_autoverify.sh                    # 模拟器全自动启动 + 改机验证
 │   ├── emulator_autorun.sh                  # 模拟器无头启动 + 验证报告
 │   ├── rk_clone.sh / cf_clone.sh            # raviole-kernel / cuttlefish 浅克隆
@@ -421,6 +428,7 @@ amzos/
 | 编译采集 App | [collector-app/README.md](collector-app/README.md) |
 | 部署 AOSP 改机系统 | [aosp-spoof/README.md](aosp-spoof/README.md) |
 | 刷机（解锁/刷入/救砖） | [aosp-spoof/FLASHING.md](aosp-spoof/FLASHING.md) |
+| 验证改机效果 | [verifier-app/README.md](verifier-app/README.md) |
 | 设备端 HTTP API | [aosp-spoof/README.md#七http-api](aosp-spoof/README.md) |
 | 28 个补丁文档 | [aosp-spoof/patches/](aosp-spoof/patches/) |
 | Play Integrity 四层拦截 | [Patch 25](aosp-spoof/patches/25_PlayIntegrityHook.md) + [Patch 26](aosp-spoof/patches/26_IntegrityNetIntercept.md) |
