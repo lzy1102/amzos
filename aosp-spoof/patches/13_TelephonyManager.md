@@ -130,3 +130,15 @@ public CellLocation getCellLocation() {
 
 ## 原因
 网络环境参数（MCCMNC、国家码、网络制式、基站 CID/LAC）是风控判断设备真实所在地与运营商一致性的核心维度。App 直接调 `TelephonyManager` 公开 API 读取，而补丁 07 拦截的是服务端 `PhoneInterfaceManager`——理论上服务端拦截已足够，但部分 ROM 厂商在客户端也做了缓存或绕过逻辑，因此在客户端入口再拦截一次形成双保险。int 型参数用 `Integer.parseInt` 转换；`getCellLocation` 用 `GsmCellLocation.setLacAndCid` 构造，CDMA 设备如需伪造另行处理。
+
+---
+
+## 实现状态（2026-09 已接线）
+在客户端 `TelephonyManager` 增加的拦截：
+- `getNetworkType()` / `getDataNetworkType()` / `getVoiceNetworkType()` ← `persist.spoof.networktype`
+- `getPhoneType()` ← `persist.spoof.phonetype`
+- `getSimState()` ← `persist.spoof.simstate`（支持数字或 ABSENT/READY 等名称）
+- `getCellLocation()` ← `persist.spoof.lac` + `persist.spoof.cid`（构造 GsmCellLocation）
+
+`mcc_mnc` 通过 `networkoperator`/`simoperator`/`simserialnumber` 已间接覆盖；`networkclass` 由 App 用 `getNetworkType` 自行推导。
+`getAllCellInfo()`（列表）暂未拦截。

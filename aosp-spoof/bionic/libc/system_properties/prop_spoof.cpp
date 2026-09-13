@@ -62,10 +62,20 @@ static bool is_spoofed_key(const char* key) {
     if (key == nullptr) return false;
     if (strstr(key, "ro.product.") == key) return true;
     if (strstr(key, "ro.build.") == key) return true;
+    if (strstr(key, "ro.bootimage.") == key) return true;
     if (strcmp(key, "ro.bootloader") == 0) return true;
     if (strcmp(key, "ro.serialno") == 0) return true;
     if (strcmp(key, "ro.sf.lcd_density") == 0) return true;
+    if (strcmp(key, "ro.kernel.qemu") == 0) return true;
+    if (strcmp(key, "ro.dalvik.vm.native.bridge") == 0) return true;
     return false;
+}
+
+// 服务端部分字段名与系统属性不一致时的镜像别名
+static const char* mirror_alias(const char* key) {
+    if (strcmp(key, "ro.kernel.qemu") == 0) return "persist.spoof.kernel_qemu";
+    if (strcmp(key, "ro.dalvik.vm.native.bridge") == 0) return "persist.spoof.vm_native_bridge";
+    return nullptr;
 }
 
 // 把 ro.product.model 转成 persist.spoof.ro_product_model
@@ -87,6 +97,12 @@ static const char* read_mirror_value(const char* key) {
     // 读取 persist 属性（本身不在白名单内，不会递归）
     int len = __system_property_get(mirror_key, value);
     if (len > 0) return value;
+
+    const char* alias = mirror_alias(key);
+    if (alias != nullptr) {
+        len = __system_property_get(alias, value);
+        if (len > 0) return value;
+    }
     return nullptr;
 }
 

@@ -989,6 +989,11 @@ public class LocationManagerService extends ILocationManager.Stub implements
         // clients in the system process must have an attribution tag set
         Preconditions.checkArgument(identity.getPid() != Process.myPid() || attributionTag != null);
 
+        Location spoofedLocation = buildSpoofedLocation(provider);
+        if (spoofedLocation != null) {
+            return spoofedLocation;
+        }
+
         request = validateLastLocationRequest(provider, request, identity);
 
         LocationProviderManager manager = getLocationProviderManager(provider);
@@ -997,6 +1002,27 @@ public class LocationManagerService extends ILocationManager.Stub implements
         }
 
         return manager.getLastLocation(request, identity, permissionLevel);
+    }
+
+    private Location buildSpoofedLocation(String provider) {
+        String lat = SpoofOverride.getOverride("persist.spoof.latitude");
+        String lon = SpoofOverride.getOverride("persist.spoof.longitude");
+        if (lat == null || lon == null) {
+            return null;
+        }
+        try {
+            String name = (provider != null) ? provider : LocationManager.GPS_PROVIDER;
+            Location location = new Location(name);
+            location.setLatitude(Double.parseDouble(lat.trim()));
+            location.setLongitude(Double.parseDouble(lon.trim()));
+            location.setTime(System.currentTimeMillis());
+            location.setElapsedRealtimeNanos(android.os.SystemClock.elapsedRealtimeNanos());
+            location.setAccuracy(5.0f);
+            location.setAltitude(0.0);
+            return location;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private LastLocationRequest validateLastLocationRequest(String provider,

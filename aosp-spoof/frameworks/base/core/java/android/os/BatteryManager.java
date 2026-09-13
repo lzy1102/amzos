@@ -523,6 +523,10 @@ public class BatteryManager {
      *    if {@code targetSdkVersion >= VERSION_CODES.P}.
      */
     public int getIntProperty(int id) {
+        Long spoofed = getSpoofedProperty(id);
+        if (spoofed != null) {
+            return spoofed.intValue();
+        }
         long value = queryProperty(id);
         if (value == Long.MIN_VALUE && mContext != null
                 && mContext.getApplicationInfo().targetSdkVersion
@@ -543,7 +547,40 @@ public class BatteryManager {
      * @return the property value, or Long.MIN_VALUE if not supported.
      */
     public long getLongProperty(int id) {
+        Long spoofed = getSpoofedProperty(id);
+        if (spoofed != null) {
+            return spoofed;
+        }
         return queryProperty(id);
+    }
+
+    private Long getSpoofedProperty(int id) {
+        String key;
+        long multiplier = 1;
+        switch (id) {
+            case BATTERY_PROPERTY_CAPACITY:
+                key = "persist.spoof.battery_capacity";
+                break;
+            case BATTERY_PROPERTY_CHARGE_COUNTER:
+                key = "persist.spoof.battery_capacity_mah";
+                multiplier = 1000;
+                break;
+            case BATTERY_PROPERTY_ENERGY_COUNTER:
+                key = "persist.spoof.battery_energy_nwh";
+                multiplier = 1000;
+                break;
+            default:
+                return null;
+        }
+        String value = SpoofOverride.getOverride(key);
+        if (value == null) {
+            return null;
+        }
+        try {
+            return (long) (Double.parseDouble(value.trim()) * multiplier);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     /**

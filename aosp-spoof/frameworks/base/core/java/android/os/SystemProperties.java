@@ -146,12 +146,15 @@ public class SystemProperties {
         if (key.startsWith("ro.product.")) return true;
         if (key.startsWith("ro.build.")) return true;
         if (key.startsWith("ro.boot.")) return true;
+        if (key.startsWith("ro.bootimage.")) return true;
         switch (key) {
             case "ro.hardware":
             case "ro.board.platform":
             case "ro.bootloader":
             case "ro.serialno":
             case "ro.sf.lcd_density":
+            case "ro.kernel.qemu":
+            case "ro.dalvik.vm.native.bridge":
                 return true;
         }
         return false;

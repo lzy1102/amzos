@@ -172,3 +172,14 @@ private List<Sensor> buildSpoofedSensors(String json, int type) {
 
 ## 原因
 电池技术/容量、内存总量、存储总量、传感器列表是设备指纹的次要维度，部分风控（尤其黑产检测）会用其判断是否同型号批量设备。`BatteryManager.getIntProperty(BATTERY_PROPERTY_CAPACITY)` 返回 int，用 `Integer.parseInt` 转换；`ActivityManager.MemoryInfo.totalMem` 是 long 字段，覆盖即可；`StatFs.getTotalBytes()` 返回 long。传感器列表最难处理——`Sensor` 无公开构造器，需反射或复用真实实例改字段，JSON 格式为 `[{"name":"...","type":1,"vendor":"..."}]`。若改机场景对传感器不敏感可跳过本节。
+
+---
+
+## 实现状态（2026-09 部分接线）
+已实现：
+- 电池：`BatteryManager.getIntProperty/getLongProperty` ← `persist.spoof.battery_capacity`（%）与 `battery_capacity_mah`（CHARGE_COUNTER=µAh）；`BatteryService.sendBatteryChangedIntentLocked` ← `battery_technology`（EXTRA_TECHNOLOGY）与 `battery_capacity_mah`（EXTRA_CHARGE_COUNTER）。实测 4500mAh/Li-ion 生效。
+未实现（原因）：
+- `memory_total_gb` / `data_block_total_gb`：只有 `ActivityManager.getMemoryInfo`/`StatFs` 能拦，`/proc/meminfo`、`File.getTotalSpace()`、native statfs 等多路径绕过，半覆盖反而产生不一致，暂不做。
+- `arm*_features`/`arm64_variant`：属性值超过 91B 无法镜像；ABI 相关 `ro.product.cpu.*` 已在 SystemProperties/原生白名单覆盖。
+- `screen_layout_size`/`rotation`：需动 Resources/DisplayManager，属于 UI 配置，伪造会破坏渲染，不做。
+- `boot_time`/`device_id`：无标准读取入口（`device_id` 为设备池来源 ID，非手机标识）。

@@ -95,3 +95,10 @@ public void getCurrentLocation(LocationRequest request, ..., ILocationListener l
 
 ## 原因
 风控 App 常通过 `LocationManager.getLastKnownLocation()` 静态快照判断用户位置与 IP/运营商是否一致。拦截 `getLastLocation` 与 `getCurrentLocation` 这两个被动读取入口即可覆盖大部分指纹场景。`altitude`/`accuracy` 给默认值避免明显伪造痕迹；保留原 provider 名，使 App 通过 `location.getProvider()` 仍能拿到合法 provider（gps/network）。注意 `ALLOW_MOCK_LOCATION` 检测由补丁 15 统一处理，本补丁不修改 Settings。
+
+---
+
+## 实现状态（2026-09 已接线）
+- `LocationManagerService.getLastLocation(...)`：权限校验后返回基于 `persist.spoof.latitude/longitude` 构造的 Location（GPS/Network provider 均命中）。
+- `getCurrentLocation` / `requestLocationUpdates` 有意不拦截（避免破坏导航/持续定位）。
+- 实测：`getLastKnownLocation` 返回 profile 经纬度，`isFromMockProvider=false`。

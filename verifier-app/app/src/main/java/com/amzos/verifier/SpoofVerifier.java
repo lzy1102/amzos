@@ -71,6 +71,8 @@ public final class SpoofVerifier {
         list.add(bluetoothSection(context));
         list.add(sensorSection(context));
         list.add(networkSection(context));
+        list.add(locationSection(context));
+        list.add(batterySection(context));
         return list;
     }
 
@@ -172,10 +174,64 @@ public final class SpoofVerifier {
         s.add("networkcountryiso", "Network Country Iso", safe(tm::getNetworkCountryIso));
         s.add("networktype", "Network Type", safe(() -> networkTypeName(tm.getNetworkType()) + " (" + tm.getNetworkType() + ")"));
         s.add("datanetworktype", "Data Network Type", safe(() -> networkTypeName(tm.getDataNetworkType())));
+        s.add("voicenetworktype", "Voice Network Type", safe(() -> networkTypeName(tm.getVoiceNetworkType())));
+        s.add("networkclass", "Network Class", safe(() -> String.valueOf(networkClass(tm.getNetworkType()))));
         s.add("phonetype", "Phone Type", safe(() -> phoneTypeName(tm.getPhoneType())));
         s.add("roaming", "Roaming", safe(() -> String.valueOf(tm.isNetworkRoaming())));
         s.add("simstate", "SIM State", safe(() -> simStateName(tm.getSimState())));
         s.add("phonecount", "SIM 卡数量", safe(() -> String.valueOf(tm.getPhoneCount())));
+        s.add("cell", "Cell (LAC/CID)", safe(() -> {
+            android.telephony.CellLocation cl = tm.getCellLocation();
+            if (cl instanceof android.telephony.gsm.GsmCellLocation) {
+                android.telephony.gsm.GsmCellLocation gsm = (android.telephony.gsm.GsmCellLocation) cl;
+                return gsm.getLac() + "/" + gsm.getCid();
+            }
+            return cl == null ? "" : cl.toString();
+        }));
+        return s;
+    }
+
+    private static Section locationSection(Context context) {
+        Section s = new Section("定位");
+        android.location.LocationManager lm =
+                (android.location.LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
+        if (lm == null) {
+            s.add("location.gps", "GPS 位置", "LocationManager 不可用");
+            return s;
+        }
+        s.add("location.gps", "GPS 位置", safe(() -> formatLocation(lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER))));
+        s.add("location.network", "Network 位置", safe(() -> formatLocation(lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER))));
+        return s;
+    }
+
+    private static String formatLocation(android.location.Location location) {
+        if (location == null) {
+            return "（无）";
+        }
+        return location.getLatitude() + ", " + location.getLongitude()
+                + "  acc=" + location.getAccuracy() + "m mock=" + location.isFromMockProvider();
+    }
+
+    private static Section batterySection(Context context) {
+        Section s = new Section("电池");
+        android.os.BatteryManager bm =
+                (android.os.BatteryManager) context.getSystemService(Context.BATTERY_SERVICE);
+        if (bm != null) {
+            s.add("battery.capacity", "Capacity (%)",
+                    safe(() -> String.valueOf(bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY))));
+            s.add("battery.charge_counter", "Charge Counter (uAh)",
+                    safe(() -> String.valueOf(bm.getLongProperty(android.os.BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER))));
+        } else {
+            s.add("battery.capacity", "Capacity (%)", "BatteryManager 不可用");
+        }
+        android.content.Intent battery = context.registerReceiver(null,
+                new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+        if (battery != null) {
+            s.add("battery.technology", "Technology", safe(() -> battery.getStringExtra(android.os.BatteryManager.EXTRA_TECHNOLOGY)));
+            s.add("battery.level", "Level", safe(() -> battery.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) + "%"));
+            s.add("battery.voltage", "Voltage (mV)", safe(() -> String.valueOf(battery.getIntExtra(android.os.BatteryManager.EXTRA_VOLTAGE, -1))));
+            s.add("battery.temperature", "Temperature (0.1C)", safe(() -> String.valueOf(battery.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1))));
+        }
         return s;
     }
 
@@ -330,6 +386,36 @@ public final class SpoofVerifier {
                 return "NR";
             default:
                 return "UNKNOWN_" + type;
+        }
+    }
+
+    private static int networkClass(int type) {
+        switch (type) {
+            case TelephonyManager.NETWORK_TYPE_GPRS:
+            case TelephonyManager.NETWORK_TYPE_EDGE:
+            case TelephonyManager.NETWORK_TYPE_CDMA:
+            case TelephonyManager.NETWORK_TYPE_1xRTT:
+            case TelephonyManager.NETWORK_TYPE_IDEN:
+            case TelephonyManager.NETWORK_TYPE_GSM:
+                return 1;
+            case TelephonyManager.NETWORK_TYPE_UMTS:
+            case TelephonyManager.NETWORK_TYPE_EVDO_0:
+            case TelephonyManager.NETWORK_TYPE_EVDO_A:
+            case TelephonyManager.NETWORK_TYPE_HSDPA:
+            case TelephonyManager.NETWORK_TYPE_HSUPA:
+            case TelephonyManager.NETWORK_TYPE_HSPA:
+            case TelephonyManager.NETWORK_TYPE_EVDO_B:
+            case TelephonyManager.NETWORK_TYPE_EHRPD:
+            case TelephonyManager.NETWORK_TYPE_HSPAP:
+            case TelephonyManager.NETWORK_TYPE_TD_SCDMA:
+                return 2;
+            case TelephonyManager.NETWORK_TYPE_LTE:
+            case TelephonyManager.NETWORK_TYPE_IWLAN:
+                return 3;
+            case TelephonyManager.NETWORK_TYPE_NR:
+                return 4;
+            default:
+                return 0;
         }
     }
 

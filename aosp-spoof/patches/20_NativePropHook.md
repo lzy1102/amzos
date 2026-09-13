@@ -231,3 +231,7 @@ adb shell run-as <debuggable-app> getprop ro.hardware        # ranchu（不受�
 adb logcat | grep -c nativeUpdateProperty               # 0（libspoof_jni 已随镜像打包）
 ```
 
+
+7. **补充白名单与别名（2026-09）**：`ro.bootimage.*`、`ro.kernel.qemu`、`ro.dalvik.vm.native.bridge` 已加入 Java + 原生白名单；
+   服务端字段 `kernel_qemu` / `vm_native_bridge` 无 `ro.` 前缀，读取侧（`SpoofOverride.readMirror` 与 `prop_spoof.cpp`）均加了别名回退。
+   注意：若真实属性不存在（如模拟器无 `ro.bootimage.build.date.utc`），`getprop` 走 find+read_callback 不会触发过滤；Java 侧不受影响，真机该属性存在时正常生效。

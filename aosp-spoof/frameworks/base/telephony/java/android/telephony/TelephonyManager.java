@@ -103,6 +103,7 @@ import android.telephony.data.NetworkSlicingConfig;
 import android.telephony.emergency.EmergencyNumber;
 import android.telephony.emergency.EmergencyNumber.EmergencyServiceCategories;
 import android.telephony.gba.UaSecurityProtocolIdentifier;
+import android.telephony.gsm.GsmCellLocation;
 import android.telephony.ims.ImsMmTelManager;
 import android.telephony.ims.aidl.IImsConfig;
 import android.telephony.ims.aidl.IImsRegistration;
@@ -2613,6 +2614,10 @@ public class TelephonyManager {
     @RequiresPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
     @RequiresFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS)
     public CellLocation getCellLocation() {
+        CellLocation spoofedLocation = buildSpoofedCellLocation();
+        if (spoofedLocation != null) {
+            return spoofedLocation;
+        }
         try {
             ITelephony telephony = getITelephony();
             if (telephony == null) {
@@ -2632,6 +2637,21 @@ public class TelephonyManager {
             return cl;
         } catch (RemoteException ex) {
             Rlog.d(TAG, "getCellLocation returning null due to RemoteException " + ex);
+            return null;
+        }
+    }
+
+    private CellLocation buildSpoofedCellLocation() {
+        String cid = SpoofOverride.getOverride("persist.spoof.cid");
+        String lac = SpoofOverride.getOverride("persist.spoof.lac");
+        if (cid == null || lac == null) {
+            return null;
+        }
+        try {
+            GsmCellLocation gsm = new GsmCellLocation();
+            gsm.setLacAndCid(Integer.parseInt(lac.trim()), Integer.parseInt(cid.trim()));
+            return gsm;
+        } catch (Exception ignored) {
             return null;
         }
     }
@@ -2773,6 +2793,10 @@ public class TelephonyManager {
      */
     @RequiresFeature(PackageManager.FEATURE_TELEPHONY)
     public int getPhoneType() {
+        String spoofed = SpoofOverride.getOverride("persist.spoof.phonetype");
+        if (spoofed != null) {
+            try { return Integer.parseInt(spoofed.trim()); } catch (NumberFormatException ignored) {}
+        }
         if (!isVoiceCapable()) {
             return PHONE_TYPE_NONE;
         }
@@ -3192,6 +3216,10 @@ public class TelephonyManager {
     @RequiresPermission(android.Manifest.permission.READ_PHONE_STATE)
     @RequiresFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS)
     public @NetworkType int getNetworkType() {
+        String spoofed = SpoofOverride.getOverride("persist.spoof.networktype");
+        if (spoofed != null) {
+            try { return Integer.parseInt(spoofed.trim()); } catch (NumberFormatException ignored) {}
+        }
         return getNetworkType(getSubId(SubscriptionManager.getActiveDataSubscriptionId()));
     }
 
@@ -3289,6 +3317,10 @@ public class TelephonyManager {
             android.Manifest.permission.READ_BASIC_PHONE_STATE})
     @RequiresFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS)
     public @NetworkType int getDataNetworkType() {
+        String spoofed = SpoofOverride.getOverride("persist.spoof.networktype");
+        if (spoofed != null) {
+            try { return Integer.parseInt(spoofed.trim()); } catch (NumberFormatException ignored) {}
+        }
         return getDataNetworkType(getSubId(SubscriptionManager.getActiveDataSubscriptionId()));
     }
 
@@ -3338,6 +3370,10 @@ public class TelephonyManager {
             android.Manifest.permission.READ_BASIC_PHONE_STATE})
     @RequiresFeature(PackageManager.FEATURE_TELEPHONY_CALLING)
     public @NetworkType int getVoiceNetworkType() {
+        String spoofed = SpoofOverride.getOverride("persist.spoof.networktype");
+        if (spoofed != null) {
+            try { return Integer.parseInt(spoofed.trim()); } catch (NumberFormatException ignored) {}
+        }
         return getVoiceNetworkType(getSubId());
     }
 
@@ -3735,11 +3771,35 @@ public class TelephonyManager {
      */
     @RequiresFeature(PackageManager.FEATURE_TELEPHONY_SUBSCRIPTION)
     public @SimState int getSimState() {
+        String spoofed = SpoofOverride.getOverride("persist.spoof.simstate");
+        if (spoofed != null) {
+            int parsed = parseSimState(spoofed);
+            if (parsed >= 0) return parsed;
+        }
         int simState = getSimStateIncludingLoaded();
         if (simState == SIM_STATE_LOADED) {
             simState = SIM_STATE_READY;
         }
         return simState;
+    }
+
+    private static int parseSimState(String value) {
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException ignored) {
+        }
+        switch (value.trim().toUpperCase(java.util.Locale.US)) {
+            case "ABSENT": return SIM_STATE_ABSENT;
+            case "PIN_REQUIRED": return SIM_STATE_PIN_REQUIRED;
+            case "PUK_REQUIRED": return SIM_STATE_PUK_REQUIRED;
+            case "NETWORK_LOCKED": return SIM_STATE_NETWORK_LOCKED;
+            case "READY": return SIM_STATE_READY;
+            case "NOT_READY": return SIM_STATE_NOT_READY;
+            case "PERM_DISABLED": return SIM_STATE_PERM_DISABLED;
+            case "CARD_IO_ERROR": return SIM_STATE_CARD_IO_ERROR;
+            case "LOADED": return SIM_STATE_LOADED;
+            default: return -1;
+        }
     }
 
     private @SimState int getSimStateIncludingLoaded() {

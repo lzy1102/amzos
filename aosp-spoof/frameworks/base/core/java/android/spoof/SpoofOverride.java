@@ -128,9 +128,28 @@ public final class SpoofOverride {
                 ? key : MIRROR_PREFIX + key.replace('.', '_');
         try {
             String v = SystemProperties.getRaw(mirror, null);
-            return (v == null || v.isEmpty()) ? null : v;
+            if (v != null && !v.isEmpty()) return v;
+            // 服务端部分字段名与系统属性不一致（无 ro. 前缀），回退到别名镜像
+            String alias = mirrorAlias(key);
+            if (alias != null) {
+                v = SystemProperties.getRaw(MIRROR_PREFIX + alias, null);
+                if (v != null && !v.isEmpty()) return v;
+            }
+            return null;
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    @Nullable
+    private static String mirrorAlias(@NonNull String key) {
+        switch (key) {
+            case "ro.kernel.qemu":
+                return "kernel_qemu";
+            case "ro.dalvik.vm.native.bridge":
+                return "vm_native_bridge";
+            default:
+                return null;
         }
     }
 
