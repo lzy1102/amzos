@@ -95,7 +95,8 @@ public final class SpoofApiHandler {
         try {
             java.io.InputStream in = socket.getInputStream();
             java.io.OutputStream out = socket.getOutputStream();
-            java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+            // ISO_8859_1：保证请求体（可能为二进制 .spoofpkg）逐字节无损往返
+            java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.ISO_8859_1));
             String requestLine = reader.readLine();
             if (requestLine == null || requestLine.isEmpty()) { socket.close(); return; }
             String[] parts = requestLine.split(" ");
@@ -410,7 +411,8 @@ public final class SpoofApiHandler {
         }
         JSONObject resp = new JSONObject();
         resp.put("ok", true);
-        resp.put("path", path);
+        String actualPath = mService.lastBackupPath();
+        resp.put("path", actualPath != null ? actualPath : path);
         resp.put("size", size);
         resp.put("packages", pkgs.size());
         sendJson(exchange, 200, resp.toString());
@@ -432,7 +434,8 @@ public final class SpoofApiHandler {
      */
     private void handleRestore(SimpleExchange exchange) throws Exception {
         String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
-        String path = "/sdcard/restore_" + System.currentTimeMillis() + ".spoofpkg";
+        String path = SpoofManagerService.BACKUP_DIR + "/upload_"
+                + System.currentTimeMillis() + ".spoofpkg";
 
         if (contentType != null && contentType.startsWith("multipart/form-data")) {
             path = saveMultipartFile(exchange, path);
@@ -547,8 +550,13 @@ public final class SpoofApiHandler {
 
         File f = new File(path);
         if (!f.exists()) {
-            sendJson(exchange, 404, errJson("not_found", "file not found: " + path));
-            return;
+            File fallback = new File(SpoofManagerService.BACKUP_DIR, f.getName());
+            if (fallback.exists()) {
+                f = fallback;
+            } else {
+                sendJson(exchange, 404, errJson("not_found", "file not found: " + path));
+                return;
+            }
         }
 
         java.io.FileInputStream fis = new java.io.FileInputStream(f);

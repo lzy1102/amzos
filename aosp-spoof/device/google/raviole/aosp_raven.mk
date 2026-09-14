@@ -28,8 +28,11 @@ PRODUCT_MANUFACTURER := Google
 
 PRODUCT_PACKAGES += com.android.vndk.current.on_vendor
 PRODUCT_PACKAGES += libspoof_jni
+PRODUCT_PACKAGES += spoof_backupd
 
 # AMZOS: system_server 改机 JNI（允许安装到 system 分区）
 PRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += \
     system/lib/libspoof_jni.so \
-    system/lib64/libspoof_jni.so
+    system/lib64/libspoof_jni.so \
+    system/bin/spoof_backupd \
+    system/etc/init/spoof_backupd.rc

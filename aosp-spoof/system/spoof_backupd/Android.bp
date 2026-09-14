@@ -1,0 +1,12 @@
+cc_binary {
+    name: "spoof_backupd",
+    srcs: ["spoof_backupd.cpp"],
+    shared_libs: [
+        "libbase",
+        "liblog",
+        "libselinux",
+        "libz",
+    ],
+    cflags: ["-Wall", "-Werror"],
+    init_rc: ["spoof_backupd.rc"],
+}

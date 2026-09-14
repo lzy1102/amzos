@@ -15,11 +15,14 @@ package com.android.server.spoof;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.app.ActivityManager;
 import android.os.Bundle;
 import java.io.FileDescriptor;
 import java.util.Set;
+import android.os.FileUtils;
 import android.os.RemoteException;
 import android.os.ResultReceiver;
+import android.os.SELinux;
 import android.os.ShellCallback;
 import android.os.SystemProperties;
 import android.spoof.ISpoofManager;
@@ -69,7 +72,8 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
     private static final String CONFIG_FILE = SPOOF_DIR + "/spoof_config.json";
     private static final String PROFILES_FILE = "/system/etc/spoof/profiles.json";
     private static final String LOG_FILE = SPOOF_DIR + "/spoof.log";
-    private static final String BACKUP_DIR = SPOOF_DIR + "/backups";
+    static final String BACKUP_DIR = SPOOF_DIR + "/backups";
+    static final String TMP_DIR = SPOOF_DIR + "/tmp";
     private static final int MAX_BACKUPS = 5;
 
     // 需要拦截的属性白名单（ro.* 只读 + 动态标识）
@@ -94,6 +98,7 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
     private final Context mContext;
     private final Object mLock = new Object();
     private SpoofConfig mConfig;
+    private volatile String mLastBackupPath;
     private List<JSONObject> mProfiles;   // 机型指纹库缓存
     private final Random mRandom = new Random();
     private SpoofHttpServer mHttpServer;
@@ -281,10 +286,26 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
                     : BACKUP_DIR + "/" + System.currentTimeMillis() + ".spoofpkg");
             ensureDir(out.getParent());
             long size = doBackup(out, pkgs);
+            if (size < 0 && path != null && path.startsWith("/sdcard")) {
+                File fallback = new File(BACKUP_DIR, out.getName());
+        ensureDir(BACKUP_DIR);
+        ensureDir(TMP_DIR);
+                long fallbackSize = doBackup(fallback, pkgs);
+                if (fallbackSize > 0) {
+                    out = fallback;
+                    size = fallbackSize;
+                    log("backup fallback -> " + out);
+                }
+            }
+            mLastBackupPath = size > 0 ? out.getAbsolutePath() : null;
             log("backup -> " + out + " size=" + size + " pkgs=" + pkgs);
             rotateBackups();
             return size;
         }
+    }
+
+    String lastBackupPath() {
+        return mLastBackupPath;
     }
 
     @Override
@@ -556,9 +577,9 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
 
     private long doBackup(File out, List<String> pkgs) {
         try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(out))) {
-            // 1. manifest v3（含 accounts + keystore + backupScope）
+            // 1. manifest v4（含 accounts + keystore + 纯 Java 数据区）
             JSONObject manifest = new JSONObject();
-            manifest.put("version", 3);
+            manifest.put("version", 4);
             manifest.put("createdAt", System.currentTimeMillis());
             manifest.put("profileName", mConfig.profileName);
             JSONArray pkgArr = new JSONArray();
@@ -587,7 +608,7 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
             File ksTmpDir = null;
             if (pkgs != null && !pkgs.isEmpty()) {
                 try {
-                    ksTmpDir = Files.createTempDirectory("spoof_ks_").toFile();
+                    ksTmpDir = Files.createTempDirectory(new File(TMP_DIR).toPath(), "spoof_ks_").toFile();
                     ksTmpDir.deleteOnExit();
                     JSONObject ksResult = KeystoreDumper.dumpAllPackages(
                             pkgs, mContext.getPackageManager(), ksTmpDir);
@@ -622,19 +643,17 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
             cfgJson.put("profileName", mConfig.profileName);
             cfgJson.put("overrides", new JSONObject(mConfig.overrides));
             writeZipEntry(zos, "config.json", cfgJson.toString(2));
-            // 3. 各 App 数据（CE + DE + ext 三区备份，root tar）
+            // 3. 各 App 数据（CE + DE + ext 三区，经 spoof_backupd 以 root 打包）
             if (pkgs != null) {
                 for (String pkg : pkgs) {
                     if (!isPackageInstalled(pkg)) {
                         log("backup skip not-installed: " + pkg);
                         continue;
                     }
-                    // 3.1 CE 区：/data/data/<pkg>
-                    addPkgTarToZip(zos, pkg + "_ce.tar.gz", "/data/data", pkg);
-                    // 3.2 DE 区：/data/user_de/0/<pkg>
-                    addPkgTarToZip(zos, pkg + "_de.tar.gz", "/data/user_de/0", pkg);
-                    // 3.3 外部存储：/sdcard/Android/data/<pkg>
-                    addPkgTarToZip(zos, pkg + "_ext.tar.gz", "/sdcard/Android/data", pkg);
+                    addPkgTarViaDaemon(zos, pkg + "_ce.tar.gz", "/data/user/0", pkg);
+                    addPkgTarViaDaemon(zos, pkg + "_de.tar.gz", "/data/user_de/0", pkg);
+                    addPkgTarViaDaemon(zos, pkg + "_ext.tar.gz",
+                            "/data/media/0/Android/data", pkg);
                 }
             }
             // 4. 清理 keystore 临时目录
@@ -655,9 +674,20 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
         }
     }
 
-    /** 递归删除文件树（清理临时目录用） */
+    /** 递归删除文件树（清理临时目录用；不跟随软链） */
     private void deleteTree(File f) {
-        if (f == null || !f.exists()) return;
+        if (f == null) return;
+        try {
+            if (Files.isSymbolicLink(f.toPath())) {
+                f.delete();
+                return;
+            }
+        } catch (Throwable ignored) {
+        }
+        if (!f.exists()) {
+            f.delete();
+            return;
+        }
         if (f.isDirectory()) {
             File[] sub = f.listFiles();
             if (sub != null) for (File s : sub) deleteTree(s);
@@ -665,24 +695,78 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
         f.delete();
     }
 
-    /** 把某个目录下的 pkg 打包成 tar.gz 并加入 zip。目录不存在或为空则跳过。 */
-    private void addPkgTarToZip(ZipOutputStream zos, String zipName, String parentDir, String pkg)
-            throws IOException {
-        File src = new File(parentDir, pkg);
-        if (!src.exists() || !src.isDirectory()) {
-            log("backup skip missing: " + parentDir + "/" + pkg);
+    /** 通过 spoof_backupd（root）把某目录下的包打成 tar.gz 并加入 zip */
+    private void addPkgTarViaDaemon(ZipOutputStream zos, String zipName, String parentDir,
+            String pkg) {
+        File tar = new File(TMP_DIR, zipName);
+        String resp = callDaemon("TAR " + parentDir + " " + pkg + " " + tar.getAbsolutePath());
+        if (resp == null || !resp.startsWith("OK")) {
+            log("backup skip " + parentDir + "/" + pkg + ": " + resp);
+            tar.delete();
             return;
         }
-        File tmp = File.createTempFile("spoof_" + pkg, ".tar.gz");
-        tmp.deleteOnExit();
-        int rc = execRoot("tar -czpf " + tmp.getAbsolutePath()
-                + " -C " + parentDir + " " + pkg);
-        if (rc == 0 && tmp.exists() && tmp.length() > 0) {
-            addFileToZip(zos, zipName, tmp);
-        } else {
-            log("backup tar failed for " + zipName + " rc=" + rc);
+        try {
+            addFileToZip(zos, zipName, tar);
+        } catch (IOException e) {
+            Log.w(TAG, "backup add tar failed: " + zipName, e);
+        } finally {
+            tar.delete();
         }
-        tmp.delete();
+    }
+
+    /** 通过 spoof_backupd（root）把 tar.gz 解到目标目录并 chown 给目标 uid */
+    private void restorePkgTarViaDaemon(File tar, String parentDir, String pkg, int uid) {
+        if (tar == null || !tar.exists()) return;
+        try {
+            String resp = callDaemon("UNTAR " + tar.getAbsolutePath() + " " + parentDir
+                    + " " + pkg + " " + uid);
+            if (resp == null || !resp.startsWith("OK")) {
+                Log.w(TAG, "restore daemon untar failed: " + pkg + " -> " + parentDir
+                        + ": " + resp);
+            }
+        } finally {
+            tar.delete();
+        }
+    }
+
+    /** 与 spoof_backupd 通信（抽象 unix socket，行协议） */
+    private String callDaemon(String cmd) {
+        try (android.net.LocalSocket socket = new android.net.LocalSocket()) {
+            socket.connect(new android.net.LocalSocketAddress("spoof_backupd"));
+            java.io.OutputStream os = socket.getOutputStream();
+            os.write((cmd + "\n").getBytes(StandardCharsets.UTF_8));
+            os.flush();
+            java.io.BufferedReader reader = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(socket.getInputStream(),
+                            StandardCharsets.UTF_8));
+            return reader.readLine();
+        } catch (Throwable t) {
+            Log.w(TAG, "daemon call failed: " + cmd, t);
+            return null;
+        }
+    }
+
+    /** 从 <pkg>_ce.tar.gz / <pkg>.tar.gz 还原 pkg 名 */
+    private String stripTarSuffix(String zipName) {
+        if (zipName.endsWith("_ce.tar.gz")) {
+            return zipName.substring(0, zipName.length() - "_ce.tar.gz".length());
+        }
+        if (zipName.endsWith("_de.tar.gz")) {
+            return zipName.substring(0, zipName.length() - "_de.tar.gz".length());
+        }
+        if (zipName.endsWith("_ext.tar.gz")) {
+            return zipName.substring(0, zipName.length() - "_ext.tar.gz".length());
+        }
+        return zipName.substring(0, zipName.length() - ".tar.gz".length());
+    }
+
+    private static void copyStream(java.io.InputStream in, java.io.OutputStream out)
+            throws IOException {
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+        }
     }
 
     private boolean doRestore(String path) {
@@ -712,22 +796,18 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
                     String[] parts = name.split("/");
                     if (parts.length != 3) continue;
                     String pkg = parts[1];
-                    File tmp = File.createTempFile("restore_ks_" + pkg + "_", "");
+                    File tmp = File.createTempFile("restore_ks_" + pkg + "_", "", new File(TMP_DIR));
                     tmp.deleteOnExit();
                     try (FileOutputStream fos = new FileOutputStream(tmp)) {
-                        byte[] buf = new byte[8192];
-                        int n;
-                        while ((n = zis.read(buf)) > 0) fos.write(buf, 0, n);
+                        copyStream(zis, fos);
                     }
                     ksTmp.computeIfAbsent(pkg, k -> new ArrayList<>()).add(tmp);
                 } else if (name.endsWith(".tar.gz")) {
                     String pkg = stripTarSuffix(name);
-                    File tmp = File.createTempFile("restore_" + pkg, ".tar.gz");
+                    File tmp = File.createTempFile("restore_" + pkg, ".tar.gz", new File(TMP_DIR));
                     tmp.deleteOnExit();
                     try (FileOutputStream fos = new FileOutputStream(tmp)) {
-                        byte[] buf = new byte[8192];
-                        int n;
-                        while ((n = zis.read(buf)) > 0) fos.write(buf, 0, n);
+                        copyStream(zis, fos);
                     }
                     if (name.endsWith("_ce.tar.gz")) {
                         ceTmp.put(pkg, tmp);
@@ -758,7 +838,7 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
             mConfig.profileName = cfgJson.optString("profileName", null);
             // 防御性跳过 realSnapshot：即使旧版备份包里有也不还原
             applyOverridesLocked(true);
-            // 2. 还原 App 数据（CE + DE + ext 三区）
+            // 2. 还原 App 数据（CE + DE + ext 三区，经 spoof_backupd 以 root 解包）
             Set<String> pkgs = new java.util.HashSet<>();
             pkgs.addAll(ceTmp.keySet());
             pkgs.addAll(deTmp.keySet());
@@ -768,17 +848,20 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
                 if (!isPackageInstalled(pkg)) {
                     log("restore skip not-installed: " + pkg);
                     deleteTmp(ceTmp.remove(pkg), deTmp.remove(pkg), extTmp.remove(pkg));
+                    List<File> ksFiles = ksTmp.remove(pkg);
+                    if (ksFiles != null) {
+                        for (File kf : ksFiles) kf.delete();
+                    }
                     continue;
                 }
-                execRoot("am force-stop " + pkg);
+                forceStopPkg(pkg);
+                clearAppData(pkg);
                 int uid = getPackageUid(pkg);
-                // CE 区：/data/data/<pkg>
-                restorePkgTar(ceTmp.remove(pkg), "/data/data", pkg, uid);
-                // DE 区：/data/user_de/0/<pkg>
-                restorePkgTar(deTmp.remove(pkg), "/data/user_de/0", pkg, uid);
-                // 外部存储：/sdcard/Android/data/<pkg>
-                restorePkgTar(extTmp.remove(pkg), "/sdcard/Android/data", pkg, uid);
-                // v3: KeyStore 镜像还原到 /persist/spoof/keystore/<uid>/
+                restorePkgTarViaDaemon(ceTmp.remove(pkg), "/data/user/0", pkg, uid);
+                restorePkgTarViaDaemon(deTmp.remove(pkg), "/data/user_de/0", pkg, uid);
+                restorePkgTarViaDaemon(extTmp.remove(pkg),
+                        "/data/media/0/Android/data", pkg, uid);
+                // v3: KeyStore 镜像还原到 SPOOF_DIR/keystore/<uid>/
                 // 按 pkg 名备份 → 按目标设备 uid 还原，避免跨设备 uid 漂移
                 restoreKeystoreMirror(ksTmp.remove(pkg), uid, pkg);
                 log("restore pkg=" + pkg + " uid=" + uid);
@@ -792,51 +875,58 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
         }
     }
 
-    /** 把 zip 内 keystore/<pkg>/<files> 还原到 /persist/spoof/keystore/<targetUid>/ */
+    /** 把 zip 内 keystore/<pkg>/<files> 还原到 SPOOF_DIR/keystore/<targetUid>/ */
     private void restoreKeystoreMirror(List<File> files, int targetUid, String pkg) {
         if (files == null || files.isEmpty() || targetUid <= 0) return;
-        String destDir = "/persist/spoof/keystore/" + targetUid;
+        String destDir = SPOOF_DIR + "/keystore/" + targetUid;
         ensureDir(destDir);
         for (File tmp : files) {
-            String name = tmp.getName();
-            String destPath = destDir + "/" + name;
-            execRoot("cp " + tmp.getAbsolutePath() + " " + destPath);
-            execRoot("chown system:system " + destPath);
-            execRoot("chmod 600 " + destPath);
-            execRoot("restorecon " + destPath);
+            File dest = new File(destDir, tmp.getName());
+            try (java.io.FileInputStream in = new java.io.FileInputStream(tmp);
+                    FileOutputStream fos = new FileOutputStream(dest)) {
+                copyStream(in, fos);
+            } catch (IOException e) {
+                Log.w(TAG, "restore keystore file failed: " + tmp.getName(), e);
+                tmp.delete();
+                continue;
+            }
+            FileUtils.setPermissions(dest, 0600, 1000, 1000);
+            try {
+                SELinux.restorecon(dest);
+            } catch (Throwable ignored) {
+            }
             tmp.delete();
         }
         log("restore keystore pkg=" + pkg + " uid=" + targetUid + " count=" + files.size());
     }
 
-    /** 从 <pkg>_ce.tar.gz / <pkg>.tar.gz 还原 pkg 名 */
-    private String stripTarSuffix(String zipName) {
-        if (zipName.endsWith("_ce.tar.gz")) {
-            return zipName.substring(0, zipName.length() - "_ce.tar.gz".length());
+    private void forceStopPkg(String pkg) {
+        try {
+            ActivityManager am = mContext.getSystemService(ActivityManager.class);
+            if (am != null) am.forceStopPackage(pkg);
+        } catch (Throwable t) {
+            Log.w(TAG, "force-stop failed: " + pkg, t);
         }
-        if (zipName.endsWith("_de.tar.gz")) {
-            return zipName.substring(0, zipName.length() - "_de.tar.gz".length());
-        }
-        if (zipName.endsWith("_ext.tar.gz")) {
-            return zipName.substring(0, zipName.length() - "_ext.tar.gz".length());
-        }
-        return zipName.substring(0, zipName.length() - ".tar.gz".length());
     }
 
-    /** 把一个 tar.gz 还原到指定父目录，并修正属主与 SELinux 上下文。 */
-    private void restorePkgTar(File tmp, String parentDir, String pkg, int uid) {
-        if (tmp == null || !tmp.exists()) return;
+    /** 让 installd 清空并重建 App 数据目录（保证 SELinux 标签正确），同步等待完成 */
+    private void clearAppData(String pkg) {
+        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        android.content.pm.IPackageDataObserver observer =
+                new android.content.pm.IPackageDataObserver.Stub() {
+                    @Override
+                    public void onRemoveCompleted(String packageName, boolean succeeded) {
+                        latch.countDown();
+                    }
+                };
         try {
-            execRoot("rm -rf " + parentDir + "/" + pkg);
-            execRoot("tar -xzpf " + tmp.getAbsolutePath() + " -C " + parentDir);
-            if (uid > 0) {
-                execRoot("chown -R " + uid + ":" + uid + " " + parentDir + "/" + pkg);
+            android.content.pm.IPackageManager pm = android.app.AppGlobals.getPackageManager();
+            if (pm != null) {
+                pm.clearApplicationUserData(pkg, observer, mContext.getUserId());
+                latch.await(15, java.util.concurrent.TimeUnit.SECONDS);
             }
-            execRoot("restorecon -R " + parentDir + "/" + pkg);
-        } catch (Exception e) {
-            Log.w(TAG, "restorePkgTar failed: " + pkg + " -> " + parentDir, e);
-        } finally {
-            tmp.delete();
+        } catch (Throwable t) {
+            Log.w(TAG, "clear app data failed: " + pkg, t);
         }
     }
 
@@ -896,16 +986,6 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
                     .getApplicationInfo(pkg, 0);
             return ai.uid;
         } catch (PackageManager.NameNotFoundException e) {
-            return -1;
-        }
-    }
-
-    private int execRoot(String cmd) {
-        try {
-            Process p = Runtime.getRuntime().exec(new String[]{"sh", "-c", cmd});
-            return p.waitFor();
-        } catch (Exception e) {
-            Log.e(TAG, "exec failed: " + cmd, e);
             return -1;
         }
     }

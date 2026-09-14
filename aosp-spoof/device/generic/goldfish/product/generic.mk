@@ -358,3 +358,6 @@ PRODUCT_ENABLE_UFFD_GC := true
 
 # AMZOS: system_server 改机 JNI（SpoofManagerService.nativeUpdateProperty）
 PRODUCT_PACKAGES += libspoof_jni
+
+# AMZOS: 备份/还原 root 守护进程
+PRODUCT_PACKAGES += spoof_backupd

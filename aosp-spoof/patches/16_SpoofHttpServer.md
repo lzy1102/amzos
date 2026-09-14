@@ -102,3 +102,28 @@ curl -X POST -H "Content-Type: application/json" \
 - 所有 `POST /create` 等修改类操作最终都调用 `mService.apply(true)`，即同时持久化到 `/persist/spoof/spoof_config.json`，重启后保持生效。
 - `GET /ping` 仅用于探活与发现设备，不暴露任何敏感配置。
 - 启动失败（端口被占、SELinux 拒绝等）不影响改机主流程，仅记录 `SpoofHttpServer` 与 `SpoofApiHandler` 的 error 日志，可通过 `logcat -s SpoofHttpServer:* SpoofApiHandler:*` 排查。
+
+## 实现状态（2026-09 实测修正：/sdcard 写权限）
+`system_server` 写 `/sdcard` 会得到 `EACCES`（FUSE 权限限制），因此：
+- `POST /backup`：请求路径为 `/sdcard/...` 且写入失败时，自动回退到 `SPOOF_DIR/backups/<同名文件>`（模拟器为 `/data/system/spoof/backups`，真机为 `/persist/spoof/backups`），响应中的 `path` 返回**实际写入路径**。
+- `POST /restore`：上传体默认保存到 `SPOOF_DIR/backups/upload_<时间戳>.spoofpkg`，不再写 `/sdcard`。
+- `GET /download`：指定路径不存在时，按文件名回退到 `SPOOF_DIR/backups/` 查找。
+- 建议流程：`/backup` 返回的 `path` 原样传给 `/download`。
+
+## 实现状态（2026-09 二次修正：纯 Java 备份/还原，v4）
+因 AOSP 明确不允许 `system_server` exec shell（`avc: denied execute shell_exec`），备份/还原已改为**无 exec** 实现：
+- 备份：直接将 CE/DE/ext 目录写入 zip（条目 `data/<area>/<pkg>/<relpath>`），并附带 `modes.json`（权限位）与 `symlinks.json`（软链目标）。
+- 还原：`FileUtils.setPermissions` 修属主/模式、`Os.symlink` 建软链、`SELinux.restoreconRecursive` 修上下文、`ActivityManager.forceStopPackage` 停进程；删除/复制均用 Java。
+- keystore 还原写入 `SPOOF_DIR/keystore/<uid>/`。
+- manifest 版本升为 4；v3 及更早的 `.tar.gz` 数据条目不再支持（config/账号仍可还原）。
+
+## 最终实现（2026-09，A 方案：root 守护进程）
+`system_server`（uid 1000）既无 App 数据目录的 DAC 访问权，也被禁止 exec shell，因此：
+- 新增 `/system/bin/spoof_backupd`：init 服务，独立 SELinux 域 `spoof_backupd`（`mlstrustedsubject`，uid 0 + `DAC_OVERRIDE/DAC_READ_SEARCH/CHOWN/FOWNER/SETUID/SETGID`），监听抽象 unix socket `spoof_backupd`，提供 `TAR/UNTAR/PING` 行协议（自带 tar.gz 读写与软链处理，不依赖 shell）。
+- 备份：system_server 通过 daemon 把 CE(`/data/user/0`)、DE(`/data/user_de/0`)、ext(`/data/media/0/Android/data`) 分别打包为 `<pkg>_ce/_de/_ext.tar.gz` 加入 `.spoofpkg`。
+- 还原：先 `ActivityManager.forceStopPackage`；再 `IPackageManager.clearApplicationUserData`（带 `IPackageDataObserver` 同步等待，由 installd 重建**标签正确**的数据目录）；随后 daemon 解包覆盖（保留根目录、新文件继承父目录 SELinux 标签）并 `chown` 到目标 uid。
+- HTTP 服务端请求体按 **ISO-8859-1** 逐字节读取，避免二进制 `.spoofpkg` 被 UTF-8 解码破坏。
+- sepolicy：`system/sepolicy/private/spoof_backupd.te`（app_data_file / system_data_file / system_userdir_file / media_rw_data_file 读写与 relabel、file_contexts/seapp_contexts 读取、socket 规则）。
+- 实测（模拟器，Enforcing）：备份→下载→`pm clear`→还原，`files/backup_test.txt` 内容/属主(u0_a146)/标签(`app_data_file`)/权限全部正确，80 项 overrides 同步还原，`spo` 服务与蓝牙正常。
+
+> 说明：早期版本的纯 Java 直读方案因 system_server 无 DAC 权限而废弃，保留本文件前文仅作参考。
