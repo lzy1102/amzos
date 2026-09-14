@@ -360,4 +360,4 @@ PRODUCT_ENABLE_UFFD_GC := true
 PRODUCT_PACKAGES += libspoof_jni
 
 # AMZOS: 备份/还原 root 守护进程
-PRODUCT_PACKAGES += spoof_backupd
+PRODUCT_PACKAGES += perfhald

@@ -136,10 +136,20 @@ public class SystemProperties {
         return native_get(key, "");
     }
 
-    @FastNative
-    @UnsupportedAppUsage(maxTargetSdk = Build.VERSION_CODES.P)
-
     // === spoof: 改机属性白名单 ===
+    private static final java.util.Set<String> ANTI_DETECT_KEYS = new java.util.HashSet<>(
+            java.util.Arrays.asList(
+                    "ro.debuggable", "ro.secure", "ro.boot.verifiedbootstate",
+                    "ro.boot.flash.locked", "ro.boot.vbmeta.device_state",
+                    "ro.boot.veritymode", "ro.warranty_bit"));
+
+    /** 是否对该 key 应用覆盖：反检测键仅 App 域生效，其余沿用白名单 */
+    private static boolean shouldSpoof(String key) {
+        if (!isSpoofedKey(key)) return false;
+        if (ANTI_DETECT_KEYS.contains(key)) return SpoofOverride.isAppDomain();
+        return true;
+    }
+
     private static boolean isSpoofedKey(String key) {
         if (key == null) return false;
         if (key.startsWith("persist.spoof.")) return true;
@@ -155,6 +165,13 @@ public class SystemProperties {
             case "ro.sf.lcd_density":
             case "ro.kernel.qemu":
             case "ro.dalvik.vm.native.bridge":
+            case "ro.debuggable":
+            case "ro.secure":
+            case "ro.boot.verifiedbootstate":
+            case "ro.boot.flash.locked":
+            case "ro.boot.vbmeta.device_state":
+            case "ro.boot.veritymode":
+            case "ro.warranty_bit":
                 return true;
         }
         return false;
@@ -201,7 +218,7 @@ public class SystemProperties {
     @SystemApi
     public static String get(@NonNull String key) {
         if (TRACK_KEY_ACCESS) onKeyAccess(key);
-        if (isSpoofedKey(key)) { String overridden = SpoofOverride.getOverride(key); if (overridden != null) return overridden; }
+        if (shouldSpoof(key)) { String overridden = SpoofOverride.getOverride(key); if (overridden != null) return overridden; }
         return native_get(key);
     }
 
@@ -218,7 +235,7 @@ public class SystemProperties {
     @SystemApi
     public static String get(@NonNull String key, @Nullable String def) {
         if (TRACK_KEY_ACCESS) onKeyAccess(key);
-        if (isSpoofedKey(key)) { String overridden = SpoofOverride.getOverride(key); if (overridden != null) return overridden; } return native_get(key, def);
+        if (shouldSpoof(key)) { String overridden = SpoofOverride.getOverride(key); if (overridden != null) return overridden; } return native_get(key, def);
     }
 
     /**
@@ -241,6 +258,13 @@ public class SystemProperties {
     @SystemApi
     public static int getInt(@NonNull String key, int def) {
         if (TRACK_KEY_ACCESS) onKeyAccess(key);
+        // 仅拦截控制类逻辑键，避免影响 system_server 读取真实的 ro.* 数值属性
+        if (key != null && key.startsWith("persist.spoof.")) {
+            String overridden = SpoofOverride.getOverride(key);
+            if (overridden != null) {
+                try { return Integer.parseInt(overridden.trim()); } catch (NumberFormatException ignored) {}
+            }
+        }
         return native_get_int(key, def);
     }
 
@@ -256,6 +280,12 @@ public class SystemProperties {
     @SystemApi
     public static long getLong(@NonNull String key, long def) {
         if (TRACK_KEY_ACCESS) onKeyAccess(key);
+        if (key != null && key.startsWith("persist.spoof.")) {
+            String overridden = SpoofOverride.getOverride(key);
+            if (overridden != null) {
+                try { return Long.parseLong(overridden.trim()); } catch (NumberFormatException ignored) {}
+            }
+        }
         return native_get_long(key, def);
     }
 

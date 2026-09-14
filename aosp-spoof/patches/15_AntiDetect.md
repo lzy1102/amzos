@@ -134,3 +134,9 @@ App 层检测代码（`Settings.Secure.getString(cr, "mock_location")`、`System
 
 ## 原因
 反检测的核心思路：检测点读什么，拦截什么。`mock_location` 是 App 判断是否允许模拟定位的标准开关；`ro.kernel.qemu*` 是经典模拟器检测点；`ro.dalvik.vm.native.bridge` 标识是否运行在 x86 翻译层（如 Houdini）。补丁 05 已建立 `SystemProperties.get` 的统一拦截框架，本补丁仅追加键并补 SettingsProvider 侧的 `Settings.Secure` 读取拦截。注意真实状态不变（mock_location 在系统中可能仍为 1 以允许补丁 12 工作），仅在「读取时」强制返回安全值——这是改机隐蔽性的关键。
+
+---
+
+## 实现状态补充（2026-09）
+反检测固定镜像（仅 App 域可见）：`ro.debuggable=0`、`ro.secure=1`、`ro.boot.verifiedbootstate=green`、`ro.boot.flash.locked=1`、`ro.boot.vbmeta.device_state=locked`、`ro.boot.veritymode=enforcing`、`ro.warranty_bit=0`。
+同时镜像属性已改为哈希名 + XOR/Base64 编码（见 patches/20 第 8 节），避免属性枚举泄露。

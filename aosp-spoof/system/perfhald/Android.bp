@@ -1,6 +1,6 @@
 cc_binary {
-    name: "spoof_backupd",
-    srcs: ["spoof_backupd.cpp"],
+    name: "perfhald",
+    srcs: ["perfhald.cpp"],
     shared_libs: [
         "libbase",
         "liblog",
@@ -8,5 +8,5 @@ cc_binary {
         "libz",
     ],
     cflags: ["-Wall", "-Werror"],
-    init_rc: ["spoof_backupd.rc"],
+    init_rc: ["perfhald.rc"],
 }

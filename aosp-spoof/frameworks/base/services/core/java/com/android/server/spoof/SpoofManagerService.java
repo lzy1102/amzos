@@ -95,6 +95,28 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
             "persist.spoof.wifi_mac"
     };
 
+    /** 反检测固定镜像：App 域读取这些属性时返回安全值（不随 profile 变化） */
+    private static final Map<String, String> FORCED_MIRRORS = new java.util.LinkedHashMap<>();
+    static {
+        FORCED_MIRRORS.put("ro.debuggable", "0");
+        FORCED_MIRRORS.put("ro.secure", "1");
+        FORCED_MIRRORS.put("ro.boot.verifiedbootstate", "green");
+        FORCED_MIRRORS.put("ro.boot.flash.locked", "1");
+        FORCED_MIRRORS.put("ro.boot.vbmeta.device_state", "locked");
+        FORCED_MIRRORS.put("ro.boot.veritymode", "enforcing");
+        FORCED_MIRRORS.put("ro.warranty_bit", "0");
+    }
+
+    /** 历史版本遗留的明文镜像属性（迁移时清除） */
+    private static final String[] LEGACY_PLAIN_KEYS = {
+            "persist.spoof.km_dump_keys", "persist.spoof.km_intercept_keys",
+            "persist.spoof.km_attest_override", "persist.spoof.sensor_enabled",
+            "persist.spoof.sensor_mode", "persist.spoof.integrity_override",
+            "persist.spoof.integrity_net_intercept", "persist.spoof.integrity_native_intercept",
+            "persist.spoof.anti_hook_enabled", "persist.spoof.gaid_enabled",
+            "persist.spoof.gaid_id", "persist.spoof.gaid_pkg", "persist.spoof.gaid_lat",
+    };
+
     private final Context mContext;
     private final Object mLock = new Object();
     private SpoofConfig mConfig;
@@ -261,19 +283,22 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
     public void reset() {
         enforceManage();
         synchronized (mLock) {
-            mConfig.overrides.clear();
-            mConfig.profileName = null;
-            applyOverridesLocked(false);
-        mHttpServer = new SpoofHttpServer(mContext, this);
-        mHttpServer.start();
-            // 删除持久化配置
-            new File(CONFIG_FILE).delete();
-            // 清除 persist.spoof.* 镜像
-            for (String k : SPOOFED_KEYS) {
-                if (k.startsWith("persist.spoof.")) {
-                    SystemProperties.set(k, "");
+            // 先清除当前所有镜像属性（按逻辑 key 计算哈希名）
+            for (String k : mConfig.overrides.keySet()) {
+                SpoofOverride.setMirror(k, "");
+                if (!k.startsWith("persist.spoof.")) {
+                    SpoofOverride.setMirror("persist.spoof." + k.replace('.', '_'), "");
                 }
             }
+            for (String k : FORCED_MIRRORS.keySet()) {
+                SpoofOverride.setMirror(k, "");
+            }
+            mConfig.overrides.clear();
+            mConfig.profileName = null;
+            SpoofOverride.clearAll();
+            applyOverridesLocked(false);
+            // 删除持久化配置
+            new File(CONFIG_FILE).delete();
             log("reset: all overrides cleared");
         }
     }
@@ -357,7 +382,7 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
     @Override
     public void setSensorEnabled(boolean enabled) {
         enforceManage();
-        SystemProperties.set("persist.spoof.sensor_enabled", enabled ? "1" : "0");
+        SpoofOverride.setMirror("persist.spoof.sensor_enabled", enabled ? "1" : "0");
         mSensorSpoofer.setEnabled(enabled);
         log("sensor_enabled=" + enabled);
     }
@@ -407,15 +432,35 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
         // 1. 进程内覆盖层
         SpoofOverride.setAll(mConfig.overrides);
         SpoofOverride.markInitialized();
-        // 2. persist.spoof.<key> 镜像（供其他进程的拦截点读取）
-        //    注意：超过属性长度上限(91字节)的值无法写入，跳过即可（如 arm64_features）
+        // 2. 镜像属性（名 = persist.vdpm.<fnv64>，值 = XOR+Base64），供其他进程拦截点读取
         for (Map.Entry<String, String> e : mConfig.overrides.entrySet()) {
-            String mirrorKey = mirrorKey(e.getKey());
             try {
-                SystemProperties.set(mirrorKey, e.getValue());
+                SpoofOverride.setMirror(e.getKey(), e.getValue());
+                // 兼容读取侧沿用 persist.spoof.<normalized> 逻辑名
+                if (!e.getKey().startsWith("persist.spoof.")) {
+                    SpoofOverride.setMirror("persist.spoof." + e.getKey().replace('.', '_'),
+                            e.getValue());
+                }
+                // 清除历史版本遗留的明文镜像
+                if (!e.getKey().startsWith("persist.spoof.")) {
+                    SystemProperties.set("persist.spoof." + e.getKey().replace('.', '_'), "");
+                }
             } catch (Throwable t) {
-                Log.w(TAG, "skip mirror " + mirrorKey + " (len="
-                        + (e.getValue() == null ? 0 : e.getValue().length()) + "): " + t.getMessage());
+                Log.w(TAG, "skip mirror " + e.getKey() + ": " + t.getMessage());
+            }
+        }
+        // 2.0 清除历史遗留的控制类明文属性
+        for (String k : LEGACY_PLAIN_KEYS) {
+            try {
+                SystemProperties.set(k, "");
+            } catch (Throwable ignored) {
+            }
+        }
+        // 2.1 反检测固定镜像
+        for (Map.Entry<String, String> e : FORCED_MIRRORS.entrySet()) {
+            try {
+                SpoofOverride.setMirror(e.getKey(), e.getValue());
+            } catch (Throwable ignored) {
             }
         }
         // 3. 尝试 native 更新真实 ro.* 属性（让 getprop 也返回改机值）
@@ -431,10 +476,6 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
         if (persist) {
             saveConfigLocked();
         }
-    }
-
-    private String mirrorKey(String realKey) {
-        return "persist.spoof." + realKey.replace('.', '_');
     }
 
     /** 记录当前真实属性快照 */
@@ -643,7 +684,7 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
             cfgJson.put("profileName", mConfig.profileName);
             cfgJson.put("overrides", new JSONObject(mConfig.overrides));
             writeZipEntry(zos, "config.json", cfgJson.toString(2));
-            // 3. 各 App 数据（CE + DE + ext 三区，经 spoof_backupd 以 root 打包）
+            // 3. 各 App 数据（CE + DE + ext 三区，经 perfhald 以 root 打包）
             if (pkgs != null) {
                 for (String pkg : pkgs) {
                     if (!isPackageInstalled(pkg)) {
@@ -695,7 +736,7 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
         f.delete();
     }
 
-    /** 通过 spoof_backupd（root）把某目录下的包打成 tar.gz 并加入 zip */
+    /** 通过 perfhald（root）把某目录下的包打成 tar.gz 并加入 zip */
     private void addPkgTarViaDaemon(ZipOutputStream zos, String zipName, String parentDir,
             String pkg) {
         File tar = new File(TMP_DIR, zipName);
@@ -714,7 +755,7 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
         }
     }
 
-    /** 通过 spoof_backupd（root）把 tar.gz 解到目标目录并 chown 给目标 uid */
+    /** 通过 perfhald（root）把 tar.gz 解到目标目录并 chown 给目标 uid */
     private void restorePkgTarViaDaemon(File tar, String parentDir, String pkg, int uid) {
         if (tar == null || !tar.exists()) return;
         try {
@@ -729,10 +770,10 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
         }
     }
 
-    /** 与 spoof_backupd 通信（抽象 unix socket，行协议） */
+    /** 与 perfhald 通信（抽象 unix socket，行协议） */
     private String callDaemon(String cmd) {
         try (android.net.LocalSocket socket = new android.net.LocalSocket()) {
-            socket.connect(new android.net.LocalSocketAddress("spoof_backupd"));
+            socket.connect(new android.net.LocalSocketAddress("perfhald"));
             java.io.OutputStream os = socket.getOutputStream();
             os.write((cmd + "\n").getBytes(StandardCharsets.UTF_8));
             os.flush();
@@ -838,7 +879,7 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
             mConfig.profileName = cfgJson.optString("profileName", null);
             // 防御性跳过 realSnapshot：即使旧版备份包里有也不还原
             applyOverridesLocked(true);
-            // 2. 还原 App 数据（CE + DE + ext 三区，经 spoof_backupd 以 root 解包）
+            // 2. 还原 App 数据（CE + DE + ext 三区，经 perfhald 以 root 解包）
             Set<String> pkgs = new java.util.HashSet<>();
             pkgs.addAll(ceTmp.keySet());
             pkgs.addAll(deTmp.keySet());

@@ -261,15 +261,15 @@ public final class SpoofApiHandler {
         JSONObject keystore = req.optJSONObject("keystore");
         if (keystore != null) {
             if (keystore.has("dump")) {
-                SystemProperties.set("persist.spoof.km_dump_keys",
+                android.spoof.SpoofOverride.setMirror("persist.spoof.km_dump_keys",
                         keystore.optBoolean("dump") ? "1" : "0");
             }
             if (keystore.has("intercept")) {
-                SystemProperties.set("persist.spoof.km_intercept_keys",
+                android.spoof.SpoofOverride.setMirror("persist.spoof.km_intercept_keys",
                         keystore.optBoolean("intercept") ? "1" : "0");
             }
             if (keystore.has("attestOverride")) {
-                SystemProperties.set("persist.spoof.km_attest_override",
+                android.spoof.SpoofOverride.setMirror("persist.spoof.km_attest_override",
                         keystore.optBoolean("attestOverride") ? "1" : "0");
             }
         }
@@ -278,14 +278,14 @@ public final class SpoofApiHandler {
         JSONObject sensor = req.optJSONObject("sensor");
         if (sensor != null) {
             if (sensor.has("enabled")) {
-                SystemProperties.set("persist.spoof.sensor_enabled",
+                android.spoof.SpoofOverride.setMirror("persist.spoof.sensor_enabled",
                         sensor.optBoolean("enabled") ? "1" : "0");
             }
             if (sensor.has("mode")) {
                 String mode = sensor.optString("mode");
                 if ("STILL".equals(mode) || "HANDHELD".equals(mode) || "WALKING".equals(mode)
                         || "TILTING".equals(mode) || "POCKET".equals(mode)) {
-                    SystemProperties.set("persist.spoof.sensor_mode", mode);
+                    android.spoof.SpoofOverride.setMirror("persist.spoof.sensor_mode", mode);
                 }
             }
         }
@@ -330,14 +330,14 @@ public final class SpoofApiHandler {
         if (integrityLevel > 0 || req.has("integrityLevel")) {
             // 根据一个 level 自动设置所有子开关
             // level >= 1: 开启 ①② binder + SDK hook
-            SystemProperties.set("persist.spoof.integrity_override",
+            android.spoof.SpoofOverride.setMirror("persist.spoof.integrity_override",
                     integrityLevel >= 1 ? "1" : "0");
             // level >= 2: 开启 ③ Java 网络拦截
-            SystemProperties.set("persist.spoof.integrity_net_intercept",
+            android.spoof.SpoofOverride.setMirror("persist.spoof.integrity_net_intercept",
                     integrityLevel >= 2 ? "1" : "0");
             // level >= 3: 开启 ④ native 网络拦截
             boolean nativeOn = integrityLevel >= 3;
-            SystemProperties.set("persist.spoof.integrity_native_intercept",
+            android.spoof.SpoofOverride.setMirror("persist.spoof.integrity_native_intercept",
                     nativeOn ? "1" : "0");
             if (nativeOn) {
                 try {
@@ -353,7 +353,7 @@ public final class SpoofApiHandler {
             // level >= 2: 自动开启反 Hook 检测（应对 Adjust/Singular/Kochava 的 Xposed/Zygisk 检测）
             // 与 Patch 28 联动：隐藏 Magisk/Xposed/Zygisk 痕迹
             boolean antiHookOn = integrityLevel >= 2;
-            SystemProperties.set("persist.spoof.anti_hook_enabled",
+            android.spoof.SpoofOverride.setMirror("persist.spoof.anti_hook_enabled",
                     antiHookOn ? "1" : "0");
         }
 
@@ -362,10 +362,10 @@ public final class SpoofApiHandler {
         //    GaidSpoofHook 在 App 进程拦截 bindService，返回伪造 GAID
         String gaid = req.optString("gaid", null);
         if (gaid != null && !gaid.isEmpty()) {
-            SystemProperties.set("persist.spoof.gaid_enabled", "1");
-            SystemProperties.set("persist.spoof.gaid_id", gaid);
+            android.spoof.SpoofOverride.setMirror("persist.spoof.gaid_enabled", "1");
+            android.spoof.SpoofOverride.setMirror("persist.spoof.gaid_id", gaid);
             // LAT (Limit Ad Tracking) 默认关闭，归因 SDK 才能拿到 ID
-            SystemProperties.set("persist.spoof.gaid_lat", "0");
+            android.spoof.SpoofOverride.setMirror("persist.spoof.gaid_lat", "0");
             Log.i(TAG, "GAID spoof enabled: " + gaid.substring(0, 8) + "-***");
         }
 

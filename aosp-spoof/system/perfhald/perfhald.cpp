@@ -1,8 +1,8 @@
 // Copyright (C) 2026 The Android Open Source Project
 //
-// spoof_backupd: AMZOS 备份/还原 root 守护进程。
+// perfhald: AMZOS 备份/还原 root 守护进程。
 // system_server 无 App 私有目录的 DAC 访问权限，本进程以 root 运行（独立 SELinux 域
-// spoof_backupd），通过抽象 unix socket 提供三个原语：
+// perfhald），通过抽象 unix socket 提供三个原语：
 //   TAR   <parentDir> <name> <outTarGz>  把 parentDir/name 打包为 tar.gz
 //   UNTAR <tarGz> <parentDir> <name> <uid>  解包到 parentDir/name 并 chown 给 uid
 //   PING
@@ -31,7 +31,7 @@
 
 namespace {
 
-constexpr const char* kSocketName = "spoof_backupd";
+constexpr const char* kSocketName = "perfhald";
 constexpr size_t kBufSize = 8192;
 
 struct TarWriter {
@@ -449,7 +449,7 @@ int main(int argc, char** argv) {
 
     int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0) {
-        ALOGE("spoof_backupd: socket failed: %s", strerror(errno));
+        ALOGE("perfhald: socket failed: %s", strerror(errno));
         return 1;
     }
     struct sockaddr_un addr;
@@ -460,22 +460,22 @@ int main(int argc, char** argv) {
     socklen_t addrLen = static_cast<socklen_t>(
             offsetof(struct sockaddr_un, sun_path) + 1 + strlen(kSocketName));
     if (bind(fd, reinterpret_cast<struct sockaddr*>(&addr), addrLen) != 0) {
-        ALOGE("spoof_backupd: bind failed: %s", strerror(errno));
+        ALOGE("perfhald: bind failed: %s", strerror(errno));
         close(fd);
         return 1;
     }
     if (listen(fd, 8) != 0) {
-        ALOGE("spoof_backupd: listen failed: %s", strerror(errno));
+        ALOGE("perfhald: listen failed: %s", strerror(errno));
         close(fd);
         return 1;
     }
-    ALOGI("spoof_backupd: listening");
+    ALOGI("perfhald: listening");
 
     while (true) {
         int client = accept4(fd, nullptr, nullptr, SOCK_CLOEXEC);
         if (client < 0) {
             if (errno == EINTR) continue;
-            ALOGE("spoof_backupd: accept failed: %s", strerror(errno));
+            ALOGE("perfhald: accept failed: %s", strerror(errno));
             break;
         }
         char buf[4096];

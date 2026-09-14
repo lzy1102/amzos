@@ -1658,4 +1658,4 @@ crashrecovery.rescue_boot_count u:object_r:crashrecovery_prop:s0 exact int
 crashrecovery.rescue_boot_start u:object_r:crashrecovery_prop:s0 exact int
 persist.crashrecovery.enable_rescue u:object_r:crashrecovery_prop:s0 exact bool
 persist.crashrecovery.last_factory_reset u:object_r:crashrecovery_prop:s0 exact int
-persist.spoof.       u:object_r:persist_spoof_prop:s0
+persist.vdpm.       u:object_r:persist_spoof_prop:s0

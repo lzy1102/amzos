@@ -235,3 +235,15 @@ adb logcat | grep -c nativeUpdateProperty               # 0（libspoof_jni 已�
 7. **补充白名单与别名（2026-09）**：`ro.bootimage.*`、`ro.kernel.qemu`、`ro.dalvik.vm.native.bridge` 已加入 Java + 原生白名单；
    服务端字段 `kernel_qemu` / `vm_native_bridge` 无 `ro.` 前缀，读取侧（`SpoofOverride.readMirror` 与 `prop_spoof.cpp`）均加了别名回退。
    注意：若真实属性不存在（如模拟器无 `ro.bootimage.build.date.utc`），`getprop` 走 find+read_callback 不会触发过滤；Java 侧不受影响，真机该属性存在时正常生效。
+
+8. **镜像名称与值混淆（2026-09 反检测加固）**：
+   - 镜像属性名改为 `persist.vdpm.<FNV-1a 64 位十六进制(逻辑 key)>`，不再出现 `spoof`/`model`/`imei` 等可读关键字；
+   - 值统一 `XOR(16 字节固定密钥) + Base64`，避免第三方应用通过属性枚举直接读到明文改机值；
+   - Java（`SpoofOverride`）与 native（`prop_spoof.cpp`）使用完全相同的哈希/编码实现；
+   - `SpoofManagerService` 会同时清除历史版本遗留的 `persist.spoof.*` 明文镜像。
+9. **反检测固定镜像**：`ro.debuggable=0`、`ro.secure=1`、`ro.boot.verifiedbootstate=green`、`ro.boot.flash.locked=1`、`ro.boot.vbmeta.device_state=locked`、`ro.boot.veritymode=enforcing`、`ro.warranty_bit=0`
+   由服务启动/应用参数时固定写入，仅对 App 域生效（系统进程保持真实值）。
+
+10. **域门控补充（2026-09）**：
+   - `SystemProperties.getInt/getLong` 只拦截 `persist.spoof.*` 控制键，避免 system_server 读到伪造的 `ro.build.version.sdk` 等数值属性导致启动崩溃；
+   - 反检测固定键（`ro.debuggable` 等）仅对 **App 域** 生效（Java 侧通过 `/proc/self/attr/current` 按 pid 缓存判断，native 侧同前），system_server/zygote 保持真实值。

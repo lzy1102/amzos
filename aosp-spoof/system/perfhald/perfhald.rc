@@ -1,6 +1,6 @@
-service spoof_backupd /system/bin/spoof_backupd
+service perfhald /system/bin/perfhald
     class main
     user root
     group root system
     capabilities DAC_OVERRIDE DAC_READ_SEARCH CHOWN FOWNER SETUID SETGID
-    seclabel u:r:spoof_backupd:s0
+    seclabel u:r:perfhald:s0

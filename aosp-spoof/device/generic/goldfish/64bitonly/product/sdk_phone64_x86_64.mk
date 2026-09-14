@@ -62,5 +62,5 @@ PRODUCT_MODEL := Android SDK built for x86_64
 # AMZOS: system_server 改机 JNI（允许安装到 system 分区）
 PRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += \
     system/lib64/libspoof_jni.so \
-    system/bin/spoof_backupd \
-    system/etc/init/spoof_backupd.rc
+    system/bin/perfhald \
+    system/etc/init/perfhald.rc
