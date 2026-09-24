@@ -89,14 +89,13 @@ public final class SpoofApiHandler {
         Log.i(TAG, "HTTP API server stopped");
     }
 
-    // ============ 路由分发（5 个核心端点） ============
+    // ============ 路由分发（6 个核心端点） ============
 
     private void handleSocket(java.net.Socket socket) {
         try {
             java.io.InputStream in = socket.getInputStream();
             java.io.OutputStream out = socket.getOutputStream();
-            // ISO_8859_1：保证请求体（可能为二进制 .spoofpkg）逐字节无损往返
-            java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.ISO_8859_1));
+            java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
             String requestLine = reader.readLine();
             if (requestLine == null || requestLine.isEmpty()) { socket.close(); return; }
             String[] parts = requestLine.split(" ");
@@ -111,13 +110,25 @@ public final class SpoofApiHandler {
             String line;
             int contentLength = 0;
             String contentType = null;
+            // 所有 body 均为小 JSON（文件走 adb push，不经 HTTP），上限 1MB 防 OOM
+            final int MAX_BODY = 1024 * 1024;
             while ((line = reader.readLine()) != null && !line.isEmpty()) {
                 int colon = line.indexOf(':');
                 if (colon > 0) {
                     String k = line.substring(0, colon).trim();
                     String v = line.substring(colon + 1).trim();
                     reqHeaders.computeIfAbsent(k, kk -> new java.util.ArrayList<>()).add(v);
-                    if (k.equalsIgnoreCase("Content-Length")) { try { contentLength = Integer.parseInt(v); } catch (NumberFormatException ignored) {} }
+                    if (k.equalsIgnoreCase("Content-Length")) {
+                        try {
+                            long cl = Long.parseLong(v);
+                            if (cl < 0 || cl > MAX_BODY) {
+                                sendJsonRaw(out, 413, "{\"error\":\"payload_too_large\",\"max\":" + MAX_BODY + "}");
+                                socket.close();
+                                return;
+                            }
+                            contentLength = (int) cl;
+                        } catch (NumberFormatException ignored) {}
+                    }
                     if (k.equalsIgnoreCase("Content-Type")) contentType = v;
                 }
             }
@@ -126,7 +137,7 @@ public final class SpoofApiHandler {
                 char[] cbuf = new char[contentLength];
                 int read = 0;
                 while (read < contentLength) { int n = reader.read(cbuf, read, contentLength - read); if (n < 0) break; read += n; }
-                body = new String(cbuf, 0, read).getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+                body = new String(cbuf, 0, read).getBytes(java.nio.charset.StandardCharsets.UTF_8);
             }
             SimpleExchange exchange = new SimpleExchange(method, path, query, reqHeaders, contentType, body, out, socket);
             try {
@@ -142,6 +153,20 @@ public final class SpoofApiHandler {
                 try { sendJson(exchange, 500, errJson("internal", e.getMessage())); } catch (Exception ignored) {}
             } finally { exchange.close(); }
         } catch (Exception e) { Log.e(TAG, "handleSocket failed", e); try { socket.close(); } catch (IOException ignored) {} }
+    }
+
+    /** 在尚未构造 SimpleExchange 时发送 JSON 错误（Content-Length 校验失败用） */
+    private static void sendJsonRaw(java.io.OutputStream os, int code, String json) throws IOException {
+        byte[] data = json.getBytes(StandardCharsets.UTF_8);
+        String status = code == 413 ? "Payload Too Large" : code == 415 ? "Unsupported Media Type" : "Error";
+        String resp = "HTTP/1.1 " + code + " " + status + "\r\n"
+                + "Content-Type: application/json; charset=utf-8\r\n"
+                + "Access-Control-Allow-Origin: *\r\n"
+                + "Content-Length: " + data.length + "\r\n"
+                + "Connection: close\r\n\r\n";
+        os.write(resp.getBytes(StandardCharsets.UTF_8));
+        os.write(data);
+        os.flush();
     }
 
     // ============ 1. GET /ping：探活 ============
@@ -418,50 +443,30 @@ public final class SpoofApiHandler {
         sendJson(exchange, 200, resp.toString());
     }
 
-    // ============ 5. POST /restore：上传并还原环境 ============
+    // ============ 5. POST /restore：按路径还原环境 ============
 
     /**
-     * 上传备份文件并还原环境（身份 + App 数据 + KeyStore 密钥）。
-     * 
-     * 两种调用方式：
-     * 
-     * 方式 A（文件上传，推荐）：直接上传 .spoofpkg 文件
-     *   curl -X POST http://<device-ip>:8765/restore -F "file=@master.spoofpkg"
-     *   或 curl -X POST http://<device-ip>:8765/restore --data-binary @master.spoofpkg
-     * 
-     * 方式 B（指定路径，兼容旧版）：使用手机上已存在的文件
-     *   {"path":"/sdcard/master.spoofpkg"}
+     * 还原环境（身份 + App 数据 + KeyStore 密钥）。
+     * 不接受 HTTP 文件上传；大文件请先 adb push 到手机，再传路径：
+     *
+     *   adb push master.spoofpkg /sdcard/master.spoofpkg
+     *   curl -X POST -H "Content-Type: application/json" \
+     *        http://<device-ip>:8765/restore \
+     *        -d '{"path":"/sdcard/master.spoofpkg"}'
      */
     private void handleRestore(SimpleExchange exchange) throws Exception {
         String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
-        String path = SpoofManagerService.BACKUP_DIR + "/upload_"
-                + System.currentTimeMillis() + ".spoofpkg";
+        if (contentType != null && !contentType.startsWith("application/json")) {
+            sendJson(exchange, 415, errJson("unsupported_media_type",
+                    "file upload not supported; adb push the file then POST {\"path\":\"...\"}"));
+            return;
+        }
 
-        if (contentType != null && contentType.startsWith("multipart/form-data")) {
-            path = saveMultipartFile(exchange, path);
-            if (path == null) {
-                sendJson(exchange, 400, errJson("bad_request", "file upload failed"));
-                return;
-            }
-        } else if (contentType != null && (contentType.startsWith("application/octet-stream") 
-                || contentType.startsWith("application/x-www-form-urlencoded"))) {
-            byte[] body = readBodyBytes(exchange);
-            if (body == null || body.length == 0) {
-                sendJson(exchange, 400, errJson("bad_request", "empty body"));
-                return;
-            }
-            java.io.FileOutputStream fos = new java.io.FileOutputStream(path);
-            fos.write(body);
-            fos.close();
-        } else {
-            JSONObject req = new JSONObject(readBody(exchange));
-            String reqPath = req.optString("path", null);
-            if (reqPath != null && !reqPath.isEmpty()) {
-                path = reqPath;
-            } else {
-                sendJson(exchange, 400, errJson("bad_request", "path required or file upload required"));
-                return;
-            }
+        JSONObject req = new JSONObject(readBody(exchange));
+        String path = req.optString("path", null);
+        if (path == null || path.isEmpty()) {
+            sendJson(exchange, 400, errJson("bad_request", "path required"));
+            return;
         }
 
         boolean ok = mService.restore(path);
@@ -473,59 +478,6 @@ public final class SpoofApiHandler {
         } else {
             sendJson(exchange, 500, errJson("restore_failed", path));
         }
-    }
-
-    /** 保存 multipart/form-data 上传的文件 */
-    private String saveMultipartFile(SimpleExchange exchange, String destPath) throws Exception {
-        String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
-        String boundary = null;
-        if (contentType != null) {
-            int idx = contentType.indexOf("boundary=");
-            if (idx >= 0) {
-                boundary = "--" + contentType.substring(idx + 9);
-            }
-        }
-        if (boundary == null) return null;
-
-        byte[] body = readBodyBytes(exchange);
-        String bodyStr = new String(body, StandardCharsets.UTF_8);
-        int start = bodyStr.indexOf("filename=\"");
-        if (start < 0) start = bodyStr.indexOf("filename='");
-        if (start < 0) return null;
-        start += 10;
-        int end = bodyStr.indexOf("\"", start);
-        if (end < 0) end = bodyStr.indexOf("'", start);
-        if (end < 0) return null;
-
-        int contentStart = bodyStr.indexOf("\r\n\r\n", end);
-        if (contentStart < 0) contentStart = bodyStr.indexOf("\n\n", end);
-        if (contentStart < 0) return null;
-        contentStart += 4;
-
-        int contentEnd = bodyStr.indexOf(boundary, contentStart);
-        if (contentEnd < 0) return null;
-
-        java.io.FileOutputStream fos = new java.io.FileOutputStream(destPath);
-        fos.write(body, contentStart, contentEnd - contentStart);
-        fos.close();
-        return destPath;
-    }
-
-    /** 读取请求体为字节数组（最大 50MB） */
-    private byte[] readBodyBytes(SimpleExchange exchange) throws Exception {
-        InputStream is = exchange.getRequestBody();
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int n;
-        long total = 0;
-        while ((n = is.read(buf)) > 0) {
-            baos.write(buf, 0, n);
-            total += n;
-            if (total > 50 * 1024 * 1024) {
-                throw new IOException("file too large (>50MB)");
-            }
-        }
-        return baos.toByteArray();
     }
 
     // ============ 6. GET /download：下载备份文件 ============
@@ -633,7 +585,9 @@ public final class SpoofApiHandler {
         Headers getResponseHeaders() { return new Headers(respHeaders, true); }
         void sendResponseHeaders(int code, long length) throws Exception {
             if (headersSent) return; headersSent=true;
-            String statusText = code==200?"OK":code==404?"Not Found":code==400?"Bad Request":code==500?"Internal Server Error":"OK";
+            String statusText = code==200?"OK":code==400?"Bad Request":code==404?"Not Found"
+                    :code==413?"Payload Too Large":code==415?"Unsupported Media Type"
+                    :code==500?"Internal Server Error":"OK";
             StringBuilder sb=new StringBuilder();
             sb.append("HTTP/1.1 ").append(code).append(" ").append(statusText).append("\r\n");
             for (java.util.Map.Entry<String,String> e: respHeaders.entrySet()) sb.append(e.getKey()).append(": ").append(e.getValue()).append("\r\n");

@@ -236,8 +236,11 @@ curl -X POST http://<device-ip>:8765/backup \
 # 5. 下载备份到 PC
 curl http://<device-ip>:8765/download?path=/sdcard/master.spoofpkg -o master.spoofpkg
 
-# 6. 还原到其他设备（免登录）
-curl -X POST http://<other-device-ip>:8765/restore --data-binary @master.spoofpkg
+# 6. 还原到其他设备（免登录；大文件先 adb push，再传路径）
+adb -s <other-device> push master.spoofpkg /sdcard/master.spoofpkg
+curl -X POST -H "Content-Type: application/json" \
+    http://<other-device-ip>:8765/restore \
+    -d '{"path":"/sdcard/master.spoofpkg"}'
 # → 打开 App，账号还在，无需重新登录
 ```
 
@@ -252,7 +255,7 @@ curl -X POST http://<other-device-ip>:8765/restore --data-binary @master.spoofpk
 | POST | `/create` | 新建环境（param-server JSON 原样传入） |
 | POST | `/backup` | 备份环境（身份 + App 数据 + KeyStore 密钥） |
 | GET | `/download` | 下载备份文件到 PC |
-| POST | `/restore` | 上传并还原（支持直接传 .spoofpkg 文件） |
+| POST | `/restore` | 上传并还原（body 传 `{"path":"..."}`；文件先 `adb push`，不支持 HTTP 直传） |
 
 **`/create` 支持的控制字段**（均为可选，只有参数必填）：
 

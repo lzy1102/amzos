@@ -7,3 +7,6 @@
 #   type persist_spoof_prop, property_type;
 
 persist.vdpm.       u:object_r:persist_spoof_prop:s0
+# 控制类明文镜像属性（setMirror/LEGACY 清理用）。2026-09 实测：缺了这行
+# persist.spoof.* 会落到 default_prop，system_server set 被拒（avc denied set）。
+persist.spoof.      u:object_r:persist_spoof_prop:s0

@@ -419,7 +419,7 @@ adb shell cmd spoof status                 # 服务状态
 | POST | `/create` | **新建环境**：接收从 param-server 拿到的完整环境信息，一次性应用 |
 | POST | `/backup` | 备份当前环境（身份 + App 数据 + KeyStore 密钥） |
 | GET | `/download` | 下载备份文件到 PC（URL 参数 `path=/sdcard/master.spoofpkg`） |
-| POST | `/restore` | **上传并还原**：直接上传 .spoofpkg 文件，一步完成上传+还原 |
+| POST | `/restore` | **按路径还原**：body 传 `{"path":"..."}`；文件请先 `adb push` 到手机（不支持 HTTP 直传） |
 
 ### 7.2 核心接口：POST /create
 
@@ -498,8 +498,11 @@ curl -X POST -H "Content-Type: application/json" \
 # 4. 下载备份文件到 PC
 curl http://<device-ip>:8765/download?path=/sdcard/master.spoofpkg -o master.spoofpkg
 
-# 5. 上传并还原到其他设备（一步完成）
-curl -X POST http://<other-device-ip>:8765/restore --data-binary @master.spoofpkg
+# 5. 上传并还原到其他设备（不支持 HTTP 直传；先 adb push 再按路径还原）
+adb -s <other-device> push master.spoofpkg /sdcard/master.spoofpkg
+curl -X POST -H "Content-Type: application/json" \
+    http://<other-device-ip>:8765/restore \
+    -d '{"path":"/sdcard/master.spoofpkg"}'
 ```
 
 > **经纬度设置方式**：
@@ -531,6 +534,8 @@ curl http://<device-ip>:8765/download?path=/sdcard/master.spoofpkg -o master.spo
 |-----------|-----------|---------|
 | 400 | `bad_request` | 缺少必填参数（如 path） |
 | 404 | `not_found` | 路径未注册 |
+| 413 | `payload_too_large` | `Content-Length` > 1MB（文件请走 adb push，不经 HTTP） |
+| 415 | `unsupported_media_type` | `/restore` 收到非 JSON body（不支持 HTTP 直传文件） |
 | 500 | `internal` / `backup_failed` / `restore_failed` | 服务端异常，见 logcat `SpoofApiHandler` 标签 |
 
 ### 7.7 与 ADB 命令的对应关系

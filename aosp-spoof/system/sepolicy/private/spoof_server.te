@@ -46,3 +46,50 @@ allow system_server spoof_keystore_data:file create_file_perms;
 # 10. 跨进程镜像读取：任意域（App/shell/HAL）可读 persist.spoof.*，
 #     供 SpoofOverride 在各进程内惰性加载改机值。
 allow domain persist_spoof_prop:file r_file_perms;
+
+# 11. 允许 system_server 创建并监听 spoof HTTP API 的 tcp 端口 8765
+# （SpoofHttpServer 随 SpoofManagerService 启动，见 patches/16）
+# 注意两点（2026-09 模拟器实测）：
+#  - AOSP 默认策略禁止 system_server 自建 tcp socket（无 self tcp_socket
+#    create/bind 规则、无任何 name_bind），bind 会直接 EACCES，必须显式放行；
+#  - 策略树中不存在 unreserved_port_t，因此自建端口类型，并把 portcon 行
+#    追加到 system/sepolicy/private/port_contexts（见 spoof_port_contexts）。
+type spoof_http_port, port_type;
+allow system_server self:tcp_socket create_socket_perms;
+allow system_server self:tcp_socket rw_socket_perms;
+allow system_server spoof_http_port:tcp_socket name_bind;
+allow system_server node:tcp_socket node_bind;
+
+# 12. guest 内自测客户端（shell 域）：init oneshot 服务用 toybox nc
+# 回环测试 127.0.0.1:8765（adb 不可用时的验证通道，见 scripts/emu_verify_guest.sh）。
+# 另允许 shell 读 /vendor/etc/spoof_verify.sh（vendor_file）。
+allow shell self:tcp_socket create_socket_perms;
+allow shell self:tcp_socket rw_socket_perms;
+allow shell spoof_http_port:tcp_socket name_connect;
+allow shell node:tcp_socket node_bind;
+allow shell vendor_file:file r_file_perms;
+
+# 13. 自测输出通道（shell 域）：stdio_to_kmsg 写 /dev/kmsg_debug，
+#     及测试报告落盘 /data/local/tmp/verify_out.txt。
+allow shell kmsg_debug_device:chr_file write;
+allow shell system_data_file:dir search;
+allow shell shell_data_file:dir rw_dir_perms;
+allow shell shell_data_file:file create_file_perms;
+
+# 14. adbd TCP 监听（adb-over-TCP，经 slirp redir 从宿主接入，绕开缺失的
+# goldfish pipe 通道）。adbd 已有 net_domain（create/bind/listen），补
+# name_bind + node_bind 即可；端口由 service.adb.tcp.port 指定（init 设）。
+allow adbd port:tcp_socket name_bind;
+allow adbd node:tcp_socket node_bind;
+
+# 15. init 域静态配网（guest DHCP 拿不到租约时兜底）：ip addr/link/route
+# 需要 netlink_route + NET_ADMIN/NET_RAW。init 无冲突 neverallow。
+allow init self:capability { net_admin net_raw };
+allow init self:netlink_route_socket { create read write getattr setattr lock append connect getopt setopt shutdown nlmsg_read nlmsg_write nlmsg_readpriv };
+
+# 16. init 直接执行自带静态配网工具（无域迁移，留在 init 域，用 §15
+# 的网络权限；无迁移执行需 execute_no_trans）。工具放 /data/local/tmp
+#（shell_data_file，userdata 常驻，vendor.img 已满放不下；
+# fix_metadata_boot 重建 userdata 后需重新放入）。
+allow init vendor_file:file { execute read open map getattr execute_no_trans };
+allow init shell_data_file:file { execute read open map getattr execute_no_trans };

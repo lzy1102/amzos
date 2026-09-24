@@ -1,0 +1,10 @@
+# Copyright (C) 2026 The Android Open Source Project
+#
+# spoof HTTP API 端口的 SELinux 上下文。追加到 system/sepolicy/private/port_contexts。
+# 目标 AOSP 路径: 追加到 system/sepolicy/private/port_contexts
+#
+# 端口类型在 system/sepolicy/private/spoof_server.te 中定义：
+#   type spoof_http_port, port_type;
+# （不要用 unreserved_port_t：AOSP 策略树中不存在该类型，引用会导致编译失败。）
+
+portcon tcp 8765 u:object_r:spoof_http_port:s0
