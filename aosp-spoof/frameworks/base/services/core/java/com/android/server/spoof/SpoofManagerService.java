@@ -148,7 +148,26 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
         mHttpServer.start();
         // 初始化身份槽位管理器（同设备多身份秒切）
         IdentitySlot.getManager().setSlotManagerService(this);
+        applySystemDefaults();
         log("SpoofManagerService started, overrides=" + mConfig.overrides.size());
+    }
+
+    /** 开机自动配置：跳过 SetupWizard + 三键导航 */
+    private void applySystemDefaults() {
+        try {
+            android.provider.Settings.Global.putInt(
+                    mContext.getContentResolver(),
+                    android.provider.Settings.Global.DEVICE_PROVISIONED, 1);
+            android.provider.Settings.Secure.putInt(
+                    mContext.getContentResolver(),
+                    "setup_wizard_has_run", 1);
+            android.provider.Settings.Secure.putInt(
+                    mContext.getContentResolver(),
+                    "navigation_mode", 0);
+            log("system defaults applied: provisioned=1, setup_wizard=1, nav_mode=0");
+        } catch (Exception e) {
+            log("applySystemDefaults failed: " + e.getMessage());
+        }
     }
 
     /** 供 IdentitySlotManager 调用：以当前身份保存 App 数据到指定槽位 */
