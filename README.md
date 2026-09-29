@@ -198,6 +198,8 @@ bash scripts/emu_autoverify.sh
 
 （`emu_autoverify.sh` 内路径为编译机约定，日志/报告写到 `/root/emu_auto.log`、`/root/emu_auto_report.txt`。）
 
+> **必须带 `-feature VirtioVsockPipe`**：QEMU 里的 `virtio-vsock-pci` 设备类型注册被 feature `VirtioVsockPipe`（id 0x4e）门控。缺该 feature 时 vsock 设备不存在，guest `qemu_pipe_open_ns("qemud","sensors")` 只试 vsock CID2:5000 且无 goldfish_pipe 回退 → `MultihalSensors` 构造即 `LOG_ALWAYS_FATAL` → `vendor.sensors-hal-multihal` 每 5s SIGABRT → `ISensors`/`sensorservice` 永不注册 → system_server `DeviceStateProviderImpl` 死等 → Watchdog 循环 → `sys.boot_completed` 永远为 0。已定位的一键脚本见 `scripts/emu_boot_verify.sh`（含 userdata GPT 重建 + 开机 + spoof/restore 端到端验证）。
+
 > 注意：改机走 dynamic partitions。改动 `system`/`vendor` 后需重打 `system-qemu.img`（模拟器实际启动镜像）才能生效，只执行 `m superimage` 不会刷新模拟器启动镜像，需 `m systemimage`（必要时加 `superimage`）。
 
 产物仅保存在编译机 `/root/out-*`，未纳入 git；需要时用 `scp` / `rsync` 拉取。
@@ -380,6 +382,7 @@ amzos/
 │   ├── build_pixel.sh / build_raven.sh      # Pixel 6 / 6 Pro 全量构建
 │   ├── build_verifier.sh                    # 验证器 APK 构建（aapt2/javac/d8，无需 Gradle）
 │   ├── emu_autoverify.sh                    # 模拟器全自动启动 + 改机验证
+│   ├── emu_boot_verify.sh                   # userdata GPT 重建 + 开机 + spoof/restore 端到端验证
 │   ├── emulator_autorun.sh                  # 模拟器无头启动 + 验证报告
 │   ├── rk_clone.sh / cf_clone.sh            # raviole-kernel / cuttlefish 浅克隆
 │   ├── exclude.xml                          # repo 精简清单（101 个 remove-project）

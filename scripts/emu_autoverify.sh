@@ -22,7 +22,8 @@ lunch sdk_phone64_x86_64-ap2a-userdebug >/dev/null 2>&1
 "$ADB" start-server >/dev/null 2>&1
 
 setsid "$EMU" -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim \
-    -no-snapshot -wipe-data -show-kernel > "$LOG" 2>&1 < /dev/null &
+    -no-snapshot -wipe-data -show-kernel -feature VirtioWifi,VirtioVsockPipe \
+    > "$LOG" 2>&1 < /dev/null &
 EMU_PID=$!
 
 BOOTED=0

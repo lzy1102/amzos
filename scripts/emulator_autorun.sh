@@ -22,6 +22,7 @@ adb devices | grep -q emulator && adb emu kill 2>/dev/null; sleep 2
 echo "[$(date '+%F %T')] launching headless emulator..." | tee -a "$LOG"
 "$EMU" -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim \
     -no-snapshot -memory 4096 -cores 4 -wipe-data -port 5554 \
+    -feature VirtioWifi,VirtioVsockPipe \
     -kernel "$AOSP/prebuilts/qemu-kernel/x86_64/ranchu/kernel-qemu" \
     >> "$LOG" 2>&1 &
 EMU_PID=$!
