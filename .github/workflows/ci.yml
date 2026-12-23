@@ -86,22 +86,24 @@ jobs:
         run: |
           set -e
           test -d /root/aosp || { echo "::error::AOSP tree not found at /root/aosp"; exit 1; }
+          # 低优先级 + 限额，避免影响同机其它服务；无 systemd 权限时退回 nice/ionice
+          LIMIT=(nice -n 19 ionice -c 3)
+          if command -v systemd-run >/dev/null 2>&1 &&
+             systemd-run --scope -p MemoryMax=1G true >/dev/null 2>&1; then
+            LIMIT=(systemd-run --scope -p MemoryMax=8G -p CPUQuota=600% nice -n 19 ionice -c 3)
+          fi
+          export JOBS=-j4
           case "${{ inputs.aosp_target }}" in
             emulator)
-              cd /root/aosp
-              export OUT_DIR=/root/out-emu
-              export ALLOW_MISSING_DEPENDENCIES=true DISABLE_DEXPREOPT_CHECK=true \
-                     WITH_DEXPREOPT=false SELINUX_IGNORE_NEVERALLOWS=true
-              source build/envsetup.sh
-              lunch sdk_phone64_x86_64-ap2a-userdebug
-              m -j8
+              "${LIMIT[@]}" bash scripts/build_emu.sh
+              tail -n 100 /root/bsEmu.log
               ;;
             oriole)
-              bash scripts/build_pixel.sh
+              "${LIMIT[@]}" bash scripts/build_pixel.sh
               tail -n 100 /root/bsPixel.log
               ;;
             raven)
-              bash scripts/build_raven.sh
+              "${LIMIT[@]}" bash scripts/build_raven.sh
               tail -n 100 /root/bsRaven.log
               ;;
             *)

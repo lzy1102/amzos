@@ -151,6 +151,8 @@ cp -r aosp-spoof/packages/* ~/aosp/packages/
 # 4. 编译：本仓库编译机使用 scripts/ 下的脚本，OUT_DIR 指向独立输出目录
 bash scripts/build_pixel.sh          # Pixel 6 (oriole)
 bash scripts/build_raven.sh          # Pixel 6 Pro (raven)
+bash scripts/build_emu.sh            # 模拟器 (emu64x)
+# 可加 JOBS 控制并发（默认 -j8）：JOBS=-j4 bash scripts/build_emu.sh
 ```
 
 关键构建参数（脚本已内置）：

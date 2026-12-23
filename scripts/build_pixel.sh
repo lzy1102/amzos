@@ -5,5 +5,5 @@ export ALLOW_MISSING_DEPENDENCIES=true DISABLE_DEXPREOPT_CHECK=true WITH_DEXPREO
 source build/envsetup.sh >/dev/null 2>&1
 lunch aosp_oriole-ap2a-userdebug >/dev/null 2>&1
 echo "=== pixel oriole build start: $(date -u) ===" > /root/bsPixel.log
-m -j8 >> /root/bsPixel.log 2>&1
+m ${JOBS:--j8} >> /root/bsPixel.log 2>&1
 echo "exit-$?" >> /root/bsPixel.log

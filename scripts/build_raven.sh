@@ -5,5 +5,5 @@ export ALLOW_MISSING_DEPENDENCIES=true DISABLE_DEXPREOPT_CHECK=true WITH_DEXPREO
 source build/envsetup.sh >/dev/null 2>&1
 lunch aosp_raven-ap2a-userdebug >/dev/null 2>&1
 echo "=== pixel raven build start: $(date -u) ===" > /root/bsRaven.log
-m -j8 >> /root/bsRaven.log 2>&1
+m ${JOBS:--j8} >> /root/bsRaven.log 2>&1
 echo "exit-$?" >> /root/bsRaven.log
