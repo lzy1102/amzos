@@ -12,10 +12,18 @@
 
 package com.android.server.spoof;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
+import android.content.pm.PermissionInfo;
+import android.content.pm.Signature;
 import android.app.ActivityManager;
+import android.app.PendingIntent;
 import android.os.Bundle;
 import java.io.FileDescriptor;
 import java.util.Set;
@@ -37,16 +45,24 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -75,6 +91,15 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
     static final String BACKUP_DIR = SPOOF_DIR + "/backups";
     static final String TMP_DIR = SPOOF_DIR + "/tmp";
     private static final int MAX_BACKUPS = 5;
+
+    // 还原前 APK 预检：包缺失/版本或签名不符时，从这些目录寻找对应 APK 安装。
+    // 备份包本身不携带 APK，避免体积膨胀；APK 由使用者提前 push 到设备。
+    private static final String[] APK_SEARCH_DIRS = {
+            SPOOF_DIR + "/apks",
+            "/data/local/tmp/spoof_apks",
+            "/sdcard/spoof_apks",
+    };
+    private static final String ACTION_INSTALL_RESULT = "android.spoof.RESTORE_INSTALL_RESULT";
 
     // 需要拦截的属性白名单（ro.* 只读 + 动态标识）
     private static final String[] SPOOFED_KEYS = {
@@ -121,6 +146,7 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
     private final Object mLock = new Object();
     private SpoofConfig mConfig;
     private volatile String mLastBackupPath;
+    private volatile boolean mLastRestoreRebootRequired;
     private List<JSONObject> mProfiles;   // 机型指纹库缓存
     private final Random mRandom = new Random();
     private SpoofHttpServer mHttpServer;
@@ -140,6 +166,7 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
         mContext = context;
         ensureDir(SPOOF_DIR);
         ensureDir(BACKUP_DIR);
+        ensureDir(TMP_DIR);
         ensureDir(IdentitySlot.SLOTS_DIR);
         mConfig = loadConfig();
         // 启动时立即应用一次，使开机即带改机值
@@ -350,6 +377,11 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
 
     String lastBackupPath() {
         return mLastBackupPath;
+    }
+
+    /** 上次还原是否替换了 AccountManager 账户库（需重启生效）。 */
+    boolean lastRestoreRebootRequired() {
+        return mLastRestoreRebootRequired;
     }
 
     @Override
@@ -637,9 +669,9 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
 
     private long doBackup(File out, List<String> pkgs) {
         try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(out))) {
-            // 1. manifest v4（含 accounts + keystore + 纯 Java 数据区）
+            // 1. manifest v6（accounts + keystore + 包元数据 + 权限 + 多数据区 + 系统状态）
             JSONObject manifest = new JSONObject();
-            manifest.put("version", 4);
+            manifest.put("version", 6);
             manifest.put("createdAt", System.currentTimeMillis());
             manifest.put("profileName", mConfig.profileName);
             JSONArray pkgArr = new JSONArray();
@@ -647,7 +679,33 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
                 for (String p : pkgs) pkgArr.put(p);
             }
             manifest.put("packages", pkgArr);
-            manifest.put("backupScope", new JSONArray().put("ce").put("de").put("ext").put("keystore"));
+            manifest.put("backupScope", new JSONArray().put("ce").put("de").put("ext")
+                    .put("obb").put("media").put("keystore").put("permissions"));
+            // 1.0 包元数据（版本 + 签名）与已授权运行时权限：还原前据此预检/安装 APK。
+            JSONObject pkgMeta = new JSONObject();
+            JSONObject grantedPerms = new JSONObject();
+            if (pkgs != null) {
+                for (String pkg : pkgs) {
+                    if (!isPackageInstalled(pkg)) continue;
+                    try {
+                        PackageInfo pi = mContext.getPackageManager().getPackageInfo(
+                                pkg, PackageManager.GET_PERMISSIONS
+                                        | PackageManager.GET_SIGNING_CERTIFICATES);
+                        JSONObject m = new JSONObject();
+                        m.put("versionCode", pi.getLongVersionCode());
+                        m.put("versionName", pi.versionName != null ? pi.versionName : "");
+                        String signer = signerSha256(pi);
+                        if (signer != null) m.put("signer", signer);
+                        pkgMeta.put(pkg, m);
+                        JSONArray granted = grantedRuntimePermissions(pkg, pi);
+                        if (granted.length() > 0) grantedPerms.put(pkg, granted);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "package meta failed: " + pkg + " " + t.getMessage());
+                    }
+                }
+            }
+            manifest.put("packagesMeta", pkgMeta);
+            manifest.put("permissions", grantedPerms);
             // 1.1 账号提取（v2 新增）：从各 App 数据库抽取登录 email
             JSONObject accounts = new JSONObject();
             if (pkgs != null && !pkgs.isEmpty()) {
@@ -693,6 +751,15 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
                 }
             }
             manifest.put("keystore", keystoreManifest);
+            // 1.3 系统级状态（v6 新增）：AccountManager 账户库 + appops/特殊权限
+            JSONObject accountsDb = SystemStateHelper.backupAccounts(zos);
+            if (accountsDb != null) manifest.put("accountsDb", accountsDb);
+            if (pkgs != null && !pkgs.isEmpty()) {
+                JSONObject pkgState = SystemStateHelper.backupPackageState(mContext, pkgs);
+                if (pkgState != null && pkgState.length() > 0) {
+                    manifest.put("packageState", pkgState);
+                }
+            }
             writeZipEntry(zos, "manifest.json", manifest.toString(2));
             // 2. 改机配置（环境与物理设备解耦：仅备份 overrides，不含 realSnapshot）
             // realSnapshot 是当前物理设备的真实硬件参数，仅用于本设备 reset 恢复，
@@ -703,7 +770,7 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
             cfgJson.put("profileName", mConfig.profileName);
             cfgJson.put("overrides", new JSONObject(mConfig.overrides));
             writeZipEntry(zos, "config.json", cfgJson.toString(2));
-            // 3. 各 App 数据（CE + DE + ext 三区，经 perfhald 以 root 打包）
+            // 3. 各 App 数据（CE + DE + ext + obb + media，经 perfhald 以 root 打包）
             if (pkgs != null) {
                 for (String pkg : pkgs) {
                     if (!isPackageInstalled(pkg)) {
@@ -714,6 +781,10 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
                     addPkgTarViaDaemon(zos, pkg + "_de.tar.gz", "/data/user_de/0", pkg);
                     addPkgTarViaDaemon(zos, pkg + "_ext.tar.gz",
                             "/data/media/0/Android/data", pkg);
+                    addPkgTarViaDaemon(zos, pkg + "_obb.tar.gz",
+                            "/data/media/0/Android/obb", pkg);
+                    addPkgTarViaDaemon(zos, pkg + "_media.tar.gz",
+                            "/data/media/0/Android/media", pkg);
                 }
             }
             // 4. 清理 keystore 临时目录
@@ -808,14 +879,11 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
 
     /** 从 <pkg>_ce.tar.gz / <pkg>.tar.gz 还原 pkg 名 */
     private String stripTarSuffix(String zipName) {
-        if (zipName.endsWith("_ce.tar.gz")) {
-            return zipName.substring(0, zipName.length() - "_ce.tar.gz".length());
-        }
-        if (zipName.endsWith("_de.tar.gz")) {
-            return zipName.substring(0, zipName.length() - "_de.tar.gz".length());
-        }
-        if (zipName.endsWith("_ext.tar.gz")) {
-            return zipName.substring(0, zipName.length() - "_ext.tar.gz".length());
+        for (String suffix : new String[]{"_ce", "_de", "_ext", "_obb", "_media"}) {
+            String full = suffix + ".tar.gz";
+            if (zipName.endsWith(full)) {
+                return zipName.substring(0, zipName.length() - full.length());
+            }
         }
         return zipName.substring(0, zipName.length() - ".tar.gz".length());
     }
@@ -838,12 +906,17 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
         try (ZipInputStream zis = new ZipInputStream(Files.newInputStream(f.toPath()))) {
             JSONObject cfgJson = null;
             JSONObject manifestJson = null;
-            // 区分 CE/DE/ext 三区 + v1 兼容（无后缀的 <pkg>.tar.gz 视为 CE）
+            // 区分 CE/DE/ext/obb/media 区 + v1 兼容（无后缀的 <pkg>.tar.gz 视为 CE）
             Map<String, File> ceTmp = new HashMap<>();
             Map<String, File> deTmp = new HashMap<>();
             Map<String, File> extTmp = new HashMap<>();
+            Map<String, File> obbTmp = new HashMap<>();
+            Map<String, File> mediaTmp = new HashMap<>();
             // v3: keystore/<pkg>/<file> 收集
             Map<String, List<File>> ksTmp = new HashMap<>();
+            // v6: system/accounts/<file> 收集
+            File accountsDir = null;
+            mLastRestoreRebootRequired = false;
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
                 String name = entry.getName();
@@ -862,6 +935,18 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
                         copyStream(zis, fos);
                     }
                     ksTmp.computeIfAbsent(pkg, k -> new ArrayList<>()).add(tmp);
+                } else if (name.startsWith(SystemStateHelper.ACCOUNTS_ZIP_PREFIX)) {
+                    // v6 账户库：system/accounts/<file>
+                    String fn = name.substring(SystemStateHelper.ACCOUNTS_ZIP_PREFIX.length());
+                    if (fn.isEmpty() || fn.contains("/")) continue;
+                    if (accountsDir == null) {
+                        accountsDir = new File(TMP_DIR, "accounts_restore_"
+                                + System.currentTimeMillis());
+                        accountsDir.mkdirs();
+                    }
+                    try (FileOutputStream fos = new FileOutputStream(new File(accountsDir, fn))) {
+                        copyStream(zis, fos);
+                    }
                 } else if (name.endsWith(".tar.gz")) {
                     String pkg = stripTarSuffix(name);
                     File tmp = File.createTempFile("restore_" + pkg, ".tar.gz", new File(TMP_DIR));
@@ -875,6 +960,10 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
                         deTmp.put(pkg, tmp);
                     } else if (name.endsWith("_ext.tar.gz")) {
                         extTmp.put(pkg, tmp);
+                    } else if (name.endsWith("_obb.tar.gz")) {
+                        obbTmp.put(pkg, tmp);
+                    } else if (name.endsWith("_media.tar.gz")) {
+                        mediaTmp.put(pkg, tmp);
                     } else {
                         // v1 格式：<pkg>.tar.gz 视为 CE
                         ceTmp.put(pkg, tmp);
@@ -898,35 +987,84 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
             mConfig.profileName = cfgJson.optString("profileName", null);
             // 防御性跳过 realSnapshot：即使旧版备份包里有也不还原
             applyOverridesLocked(true);
-            // 2. 还原 App 数据（CE + DE + ext 三区，经 perfhald 以 root 解包）
-            Set<String> pkgs = new java.util.HashSet<>();
+            // 2. 还原前预检：目标机缺包 / 版本或签名不符 → 从 APK 目录安装。
+            //    备份包不携带 APK，APK 需提前 push 到 APK_SEARCH_DIRS。
+            JSONObject pkgMeta = manifestJson != null
+                    ? manifestJson.optJSONObject("packagesMeta") : null;
+            JSONObject permsJson = manifestJson != null
+                    ? manifestJson.optJSONObject("permissions") : null;
+            Set<String> pkgs = new HashSet<>();
             pkgs.addAll(ceTmp.keySet());
             pkgs.addAll(deTmp.keySet());
             pkgs.addAll(extTmp.keySet());
+            pkgs.addAll(obbTmp.keySet());
+            pkgs.addAll(mediaTmp.keySet());
             pkgs.addAll(ksTmp.keySet());
+            List<String> ready = new ArrayList<>();
             for (String pkg : pkgs) {
-                if (!isPackageInstalled(pkg)) {
-                    log("restore skip not-installed: " + pkg);
-                    deleteTmp(ceTmp.remove(pkg), deTmp.remove(pkg), extTmp.remove(pkg));
-                    List<File> ksFiles = ksTmp.remove(pkg);
-                    if (ksFiles != null) {
-                        for (File kf : ksFiles) kf.delete();
-                    }
+                JSONObject meta = pkgMeta != null ? pkgMeta.optJSONObject(pkg) : null;
+                if (isPackageInstalled(pkg) && packageMatches(pkg, meta)) {
+                    ready.add(pkg);
                     continue;
                 }
+                if (tryInstallFromApkDir(pkg, meta)) {
+                    ready.add(pkg);
+                    continue;
+                }
+                log("restore skip (apk missing/mismatch): " + pkg);
+                deleteTmp(ceTmp.remove(pkg), deTmp.remove(pkg), extTmp.remove(pkg),
+                        obbTmp.remove(pkg), mediaTmp.remove(pkg));
+                List<File> ksFiles = ksTmp.remove(pkg);
+                if (ksFiles != null) {
+                    for (File kf : ksFiles) kf.delete();
+                }
+            }
+            // 3. 还原 App 数据（CE + DE + ext + obb + media，经 perfhald 以 root 解包）
+            for (String pkg : ready) {
                 forceStopPkg(pkg);
                 clearAppData(pkg);
                 int uid = getPackageUid(pkg);
+                if (uid <= 0) {
+                    log("restore skip no uid: " + pkg);
+                    continue;
+                }
                 restorePkgTarViaDaemon(ceTmp.remove(pkg), "/data/user/0", pkg, uid);
                 restorePkgTarViaDaemon(deTmp.remove(pkg), "/data/user_de/0", pkg, uid);
                 restorePkgTarViaDaemon(extTmp.remove(pkg),
                         "/data/media/0/Android/data", pkg, uid);
+                restorePkgTarViaDaemon(obbTmp.remove(pkg),
+                        "/data/media/0/Android/obb", pkg, uid);
+                restorePkgTarViaDaemon(mediaTmp.remove(pkg),
+                        "/data/media/0/Android/media", pkg, uid);
                 // v3: KeyStore 镜像还原到 SPOOF_DIR/keystore/<uid>/
                 // 按 pkg 名备份 → 按目标设备 uid 还原，避免跨设备 uid 漂移
                 restoreKeystoreMirror(ksTmp.remove(pkg), uid, pkg);
+                // v5: 还原运行时权限（clearApplicationUserData 会重置为默认）
+                restoreRuntimePermissions(pkg, permsJson != null
+                        ? permsJson.optJSONArray(pkg) : null);
                 log("restore pkg=" + pkg + " uid=" + uid);
             }
-            // 3. 还原后自动填充账号（v2 新增，加速重登）
+            // 4. 还原 appops / 无障碍 / 通知监听等特殊权限（v6）
+            if (manifestJson != null) {
+                JSONObject pkgState = manifestJson.optJSONObject("packageState");
+                if (pkgState != null) {
+                    JSONObject filtered = new JSONObject();
+                    for (String pkg : ready) {
+                        JSONObject st = pkgState.optJSONObject(pkg);
+                        if (st != null) filtered.put(pkg, st);
+                    }
+                    SystemStateHelper.restorePackageState(mContext, filtered);
+                }
+            }
+            // 5. 账户库整库还原（v6）：需要重启才生效
+            if (accountsDir != null) {
+                if (SystemStateHelper.restoreAccounts(accountsDir)) {
+                    mLastRestoreRebootRequired = true;
+                    log("restore accounts db done, reboot required");
+                }
+                deleteTree(accountsDir);
+            }
+            // 6. 还原后自动填充账号（v2 新增，加速重登）
             triggerAutoLogin(manifestJson);
             return true;
         } catch (Exception e) {
@@ -994,6 +1132,207 @@ public final class SpoofManagerService extends ISpoofManager.Stub {
         if (files == null) return;
         for (File f : files) {
             if (f != null) f.delete();
+        }
+    }
+
+    // ============ 还原前 APK 预检 / 权限恢复 ============
+
+    /** 包元数据（版本/签名）是否与备份时一致；meta 为空（旧备份）视为一致。 */
+    private boolean packageMatches(String pkg, JSONObject meta) {
+        if (meta == null) return true;
+        try {
+            PackageInfo pi = mContext.getPackageManager().getPackageInfo(
+                    pkg, PackageManager.GET_SIGNING_CERTIFICATES);
+            if (meta.has("versionCode")
+                    && pi.getLongVersionCode() != meta.optLong("versionCode", -1)) {
+                return false;
+            }
+            String want = meta.optString("signer", null);
+            if (want != null && !want.isEmpty()) {
+                return want.equals(signerSha256(pi));
+            }
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 取 APK 内容签名证书的 SHA-256 十六进制摘要。 */
+    private String signerSha256(PackageInfo pi) {
+        Signature[] sigs = null;
+        if (pi.signingInfo != null) {
+            sigs = pi.signingInfo.getApkContentsSigners();
+        } else if (pi.signatures != null) {
+            sigs = pi.signatures;
+        }
+        if (sigs == null || sigs.length == 0) return null;
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(sigs[0].toByteArray());
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                sb.append(Character.forDigit((b >> 4) & 0xf, 16));
+                sb.append(Character.forDigit(b & 0xf, 16));
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 记录已授权的危险权限（运行时权限）。 */
+    private JSONArray grantedRuntimePermissions(String pkg, PackageInfo pi) {
+        JSONArray arr = new JSONArray();
+        if (pi.requestedPermissions == null) return arr;
+        PackageManager pm = mContext.getPackageManager();
+        for (String perm : pi.requestedPermissions) {
+            try {
+                PermissionInfo info = pm.getPermissionInfo(perm, 0);
+                // getProtection() 已去掉 flags，只保留基础保护级别
+                if (info.getProtection() != PermissionInfo.PROTECTION_DANGEROUS) continue;
+            } catch (Throwable t) {
+                continue;
+            }
+            if (pm.checkPermission(perm, pkg) == PackageManager.PERMISSION_GRANTED) {
+                arr.put(perm);
+            }
+        }
+        return arr;
+    }
+
+    /** 还原运行时权限（clearApplicationUserData 会把授权重置为默认）。 */
+    private void restoreRuntimePermissions(String pkg, JSONArray perms) {
+        if (perms == null) return;
+        PackageManager pm = mContext.getPackageManager();
+        for (int i = 0; i < perms.length(); i++) {
+            String perm = perms.optString(i, null);
+            if (perm == null || perm.isEmpty()) continue;
+            try {
+                pm.grantRuntimePermission(pkg, perm, mContext.getUser());
+            } catch (Throwable t) {
+                Log.w(TAG, "grant " + perm + " -> " + pkg + " failed: " + t.getMessage());
+            }
+        }
+    }
+
+    /** 从 APK_SEARCH_DIRS 找到匹配的 APK 并安装，安装后再次校验版本/签名。 */
+    private boolean tryInstallFromApkDir(String pkg, JSONObject meta) {
+        File apk = findApkForPackage(pkg, meta);
+        if (apk == null) {
+            log("restore apk not found for " + pkg + " in "
+                    + java.util.Arrays.toString(APK_SEARCH_DIRS));
+            return false;
+        }
+        log("restore install " + apk + " -> " + pkg);
+        if (!installApk(apk.getAbsolutePath(), pkg)) return false;
+        return isPackageInstalled(pkg) && packageMatches(pkg, meta);
+    }
+
+    /**
+     * 在 APK_SEARCH_DIRS 中查找：优先 <pkg>.apk，其次扫描包名 + 签名，
+     * 版本精确匹配优先，找不到精确版本时回退同签名的任意版本。
+     */
+    private File findApkForPackage(String pkg, JSONObject meta) {
+        long wantVersion = meta != null ? meta.optLong("versionCode", -1) : -1;
+        String wantSigner = meta != null ? meta.optString("signer", null) : null;
+        File fallback = null;
+        for (String dir : APK_SEARCH_DIRS) {
+            File[] files = new File(dir).listFiles((d, n) -> n.endsWith(".apk"));
+            if (files == null) continue;
+            for (File f : files) {
+                if (f.getName().equals(pkg + ".apk")) return f;
+            }
+            for (File f : files) {
+                try {
+                    PackageInfo pi = mContext.getPackageManager().getPackageArchiveInfo(
+                            f.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+                    if (pi == null || !pkg.equals(pi.packageName)) continue;
+                    if (wantSigner != null && !wantSigner.isEmpty()
+                            && !wantSigner.equals(signerSha256(pi))) continue;
+                    if (wantVersion >= 0 && pi.getLongVersionCode() != wantVersion) {
+                        if (fallback == null) fallback = f;
+                        continue;
+                    }
+                    return f;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return fallback;
+    }
+
+    /** 通过 PackageInstaller 会话安装 APK，同步等待结果（最长 180s）。 */
+    private boolean installApk(String apkPath, String pkg) {
+        PackageInstaller installer = null;
+        int sessionId = -1;
+        try {
+            installer = mContext.getPackageManager().getPackageInstaller();
+            PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                    PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            params.setAppPackageName(pkg);
+            // 允许降级（等价 pm install -d）：反射调用，兼容不同 API 版本
+            try {
+                java.lang.reflect.Method m = params.getClass()
+                        .getMethod("setRequestDowngrade", boolean.class);
+                m.invoke(params, true);
+            } catch (Throwable ignored) {
+            }
+            sessionId = installer.createSession(params);
+
+            final CountDownLatch latch = new CountDownLatch(1);
+            final int[] status = {PackageInstaller.STATUS_FAILURE};
+            final String[] message = {""};
+            String action = ACTION_INSTALL_RESULT + "." + sessionId;
+            BroadcastReceiver receiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    status[0] = intent.getIntExtra(PackageInstaller.EXTRA_STATUS,
+                            PackageInstaller.STATUS_FAILURE);
+                    message[0] = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+                    latch.countDown();
+                }
+            };
+            mContext.registerReceiver(receiver, new IntentFilter(action),
+                    Context.RECEIVER_NOT_EXPORTED);
+            boolean done = false;
+            try {
+                PendingIntent pending = PendingIntent.getBroadcast(mContext, sessionId,
+                        new Intent(action).setPackage(mContext.getPackageName()),
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+                PackageInstaller.Session session = installer.openSession(sessionId);
+                try {
+                    try (InputStream in = new FileInputStream(apkPath);
+                            OutputStream out = session.openWrite("base.apk", 0,
+                                    new File(apkPath).length())) {
+                        copyStream(in, out);
+                        session.fsync(out);
+                    }
+                    session.commit(pending.getIntentSender());
+                } finally {
+                    session.close();
+                }
+                done = latch.await(180, TimeUnit.SECONDS);
+            } finally {
+                mContext.unregisterReceiver(receiver);
+            }
+            if (!done) {
+                log("install timeout: " + pkg);
+                return false;
+            }
+            if (status[0] != PackageInstaller.STATUS_SUCCESS) {
+                log("install failed: " + pkg + " status=" + status[0] + " " + message[0]);
+                return false;
+            }
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "installApk failed: " + pkg, t);
+            if (installer != null && sessionId >= 0) {
+                try {
+                    installer.abandonSession(sessionId);
+                } catch (Throwable ignored) {
+                }
+            }
+            return false;
         }
     }
 

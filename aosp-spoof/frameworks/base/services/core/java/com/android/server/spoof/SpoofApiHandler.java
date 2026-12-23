@@ -411,7 +411,8 @@ public final class SpoofApiHandler {
     // ============ 4. POST /backup：备份当前环境 ============
 
     /**
-     * 备份当前环境（身份 + App 数据 + KeyStore 密钥）到指定路径。
+     * 备份当前环境（身份 + CE/DE/ext/obb/media 数据 + KeyStore 密钥 + 包元数据/权限）
+     * 到指定路径。
      * body: {"path":"/sdcard/master.spoofpkg","packages":["com.amazon.mShop.android.shopping"]}
      */
     private void handleBackup(SimpleExchange exchange) throws Exception {
@@ -447,6 +448,7 @@ public final class SpoofApiHandler {
 
     /**
      * 还原环境（身份 + App 数据 + KeyStore 密钥）。
+     * 还原前会预检目标机 App，缺失或版本/签名不符时从 APK 搜索目录自动安装。
      * 不接受 HTTP 文件上传；大文件请先 adb push 到手机，再传路径：
      *
      *   adb push master.spoofpkg /sdcard/master.spoofpkg
@@ -474,6 +476,8 @@ public final class SpoofApiHandler {
             JSONObject resp = new JSONObject();
             resp.put("ok", true);
             resp.put("path", path);
+            // 账户库被替换时需重启系统账户服务
+            resp.put("rebootRequired", mService.lastRestoreRebootRequired());
             sendJson(exchange, 200, resp.toString());
         } else {
             sendJson(exchange, 500, errJson("restore_failed", path));

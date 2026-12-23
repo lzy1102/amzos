@@ -9,6 +9,13 @@
 // 仅在 persist.spoof.km_intercept_keys=1 时生效，默认关闭。
 // 未命中或解析失败返回 null，让原 KeyStore 逻辑继续走 TEE。
 //
+// 覆盖范围：
+// - getKey / get：软件密钥（AES/HMAC/RSA/EC），无用户认证要求，
+//   因此生物识别门控（setUserAuthenticationRequired）的密钥也可用。
+// - getCertificate / getCertificateChain：读取可选的 .cert / .chain 文件。
+// - StrongBox：密钥材料永不出安全芯片，无法导出迁移；只能靠
+//   attestation 拦截（Patch 25/26）让服务端接受新设备的证书链。
+//
 // 目标 AOSP 路径: frameworks/base/services/core/java/com/android/server/spoof/KeystoreSpoofHook.java
 //
 // 集成点：frameworks/base/keystore/java/android/security/KeyStore.java 的
@@ -23,12 +30,18 @@ import android.util.Log;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.Key;
 import java.security.KeyFactory;
+import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
 import java.security.spec.PKCS8EncodedKeySpec;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 
 /** @hide */
 public final class KeystoreSpoofHook {
@@ -91,6 +104,58 @@ public final class KeystoreSpoofHook {
         }
     }
 
+    /** 是否存在该 alias 的镜像（密钥或证书）。 */
+    public static boolean interceptContainsAlias(int callerUid, String alias) {
+        if (!isEnabled() || callerUid <= 0 || alias == null || alias.isEmpty()) return false;
+        try {
+            String safe = sanitizeAlias(alias);
+            File uidDir = new File(DUMP_ROOT, String.valueOf(callerUid));
+            return new File(uidDir, safe + ".key").exists()
+                    || new File(uidDir, safe + ".cert").exists();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 拦截 getCertificate：返回 <alias>.cert / .chain 中的第一张证书。 */
+    public static X509Certificate interceptGetCertificate(int callerUid, String alias) {
+        List<X509Certificate> chain = interceptGetCertificateChain(callerUid, alias);
+        return chain.isEmpty() ? null : chain.get(0);
+    }
+
+    /**
+     * 拦截 getCertificateChain：优先读 <alias>.chain（多段 DER 或 PEM），
+     * 否则退回单个 <alias>.cert。文件不存在时返回空列表，走原 TEE 逻辑。
+     */
+    public static List<X509Certificate> interceptGetCertificateChain(
+            int callerUid, String alias) {
+        List<X509Certificate> out = new ArrayList<>();
+        if (!isEnabled() || callerUid <= 0 || alias == null || alias.isEmpty()) return out;
+        try {
+            String safe = sanitizeAlias(alias);
+            File uidDir = new File(DUMP_ROOT, String.valueOf(callerUid));
+            File chainFile = new File(uidDir, safe + ".chain");
+            File certFile = new File(uidDir, safe + ".cert");
+            byte[] data = null;
+            if (chainFile.exists()) {
+                data = Files.readAllBytes(chainFile.toPath());
+            } else if (certFile.exists()) {
+                data = Files.readAllBytes(certFile.toPath());
+            }
+            if (data == null || data.length == 0) return out;
+            CertificateFactory cf = CertificateFactory.getInstance("X.509");
+            Collection<? extends java.security.cert.Certificate> certs =
+                    cf.generateCertificates(new ByteArrayInputStream(data));
+            for (java.security.cert.Certificate c : certs) {
+                if (c instanceof X509Certificate) out.add((X509Certificate) c);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "interceptGetCertificateChain failed uid=" + callerUid
+                    + " alias=" + alias + ": " + t.getMessage());
+        }
+        return out;
+    }
+
     private static boolean isEnabled() {
         return "1".equals(SystemProperties.get(PROP_INTERCEPT, "0"));
     }
@@ -129,15 +194,26 @@ public final class KeystoreSpoofHook {
         }
     }
 
+    /** digest 元数据（SHA256 等）→ JCE 的 HMAC 算法名，未知时按位数回退。 */
+    private static String hmacAlgorithm(String digest, int bits) {
+        String d = digest != null ? digest.toUpperCase() : "";
+        if (d.startsWith("SHA-")) d = d.substring(4);
+        else if (d.startsWith("SHA")) d = d.substring(3);
+        if (!d.isEmpty() && d.matches("[0-9]+")) return "HmacSHA" + d;
+        return "HmacSHA" + bits;
+    }
+
     private static Key buildKey(String algorithm, byte[] encoded, JSONObject meta) {
         try {
             switch (algorithm.toUpperCase()) {
                 case "AES":
                     return newSecretKeySpec(encoded, "AES");
                 case "HMAC": {
-                    int bits = meta.optInt("size", 0);
-                    if (bits <= 0) bits = encoded.length;
-                    return newSecretKeySpec(encoded, "HmacSHA" + (bits * 8));
+                    // meta.size 是字节数；digest 决定 HmacSHA1/256/512
+                    int size = meta.optInt("size", 0);
+                    if (size <= 0) size = encoded.length;
+                    return newSecretKeySpec(encoded,
+                            hmacAlgorithm(meta.optString("digest", ""), size * 8));
                 }
                 case "RSA":
                     return KeyFactory.getInstance("RSA")

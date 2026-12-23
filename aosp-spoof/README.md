@@ -417,9 +417,9 @@ adb shell cmd spoof status                 # 服务状态
 | GET | `/ping` | 探活，附当前 profile 名 |
 | GET | `/info` | 设备识别（serial/model/ip/port，PC 端批量识别用） |
 | POST | `/create` | **新建环境**：接收从 param-server 拿到的完整环境信息，一次性应用 |
-| POST | `/backup` | 备份当前环境（身份 + App 数据 + KeyStore 密钥） |
+| POST | `/backup` | 备份当前环境（身份 + App 数据 + KeyStore 密钥 + 包元数据/权限 + 账户库/appops） |
 | GET | `/download` | 下载备份文件到 PC（URL 参数 `path=/sdcard/master.spoofpkg`） |
-| POST | `/restore` | **按路径还原**：body 传 `{"path":"..."}`；文件请先 `adb push` 到手机（不支持 HTTP 直传） |
+| POST | `/restore` | **按路径还原**：body 传 `{"path":"..."}`；文件请先 `adb push` 到手机（不支持 HTTP 直传）。还原前会预检目标机 App，缺失/版本或签名不符时自动从 APK 目录安装；替换账户库时返回 `rebootRequired: true` |
 
 ### 7.2 核心接口：POST /create
 
@@ -509,7 +509,61 @@ curl -X POST -H "Content-Type: application/json" \
 > - **方式 A**（推荐）：请求 param-server 时加 `lat=xxx&lon=xxx` 参数，直接拿到带指定坐标的参数
 > - **方式 B**：拿到参数后用 `jq '.latitude = 37.7749 | .longitude = -122.4194'` 修改后再下发
 
-### 7.5 其他端点示例
+### 7.5 备份内容与还原前 APK 预检
+
+`/backup` 生成的备份包（manifest v6）包含：
+
+| 内容 | 说明 |
+|------|------|
+| App 数据 | `/data/user/0`（CE）、`/data/user_de/0`（DE）、`Android/data`、`Android/obb`、`Android/media` |
+| 改机配置 | `config.json`（overrides，不含本机 realSnapshot） |
+| KeyStore 密钥 | Keymaster HAL dump 的明文密钥镜像（需 `km_dump_keys`） |
+| 包元数据 | 每个包的 `versionCode` / `versionName` / 签名 SHA-256 |
+| 运行时权限 | 备份时已授权的危险权限列表 |
+| 账户库 / appops / 特殊权限 | 见 [7.6](#76-系统级状态迁移账户库--appops--特殊权限) |
+
+**备份包不携带 APK**，避免体积膨胀。`/restore` 开始前会逐个检查目标机上的包：
+
+- 已安装且版本、签名与备份一致 → 直接还原数据；
+- 缺失或版本/签名不符 → 从以下目录寻找 APK 并安装（按顺序）：
+  1. `/persist/spoof/apks/`（或 `/data/system/spoof/apks/`）
+  2. `/data/local/tmp/spoof_apks/`
+  3. `/sdcard/spoof_apks/`
+- 文件名优先 `<包名>.apk`；否则扫描目录内 APK，按包名 + 签名匹配，版本精确匹配优先；
+- 找不到可用 APK → 跳过该包并写日志，**不会**先清数据再还原失败；
+- 仅支持单 APK（base）。split APK / APKS / XAPK 暂不支持，需先在目标机安装好。
+
+```bash
+# 准备 APK（按包名命名最省事）
+adb shell mkdir -p /data/local/tmp/spoof_apks
+adb push app-release.apk /data/local/tmp/spoof_apks/com.example.app.apk
+```
+
+### 7.6 系统级状态迁移（账户库 / appops / 特殊权限）
+
+`/backup` 额外保存：
+
+- **AccountManager 账户库**：`/data/system_ce/0/accounts_ce.db`、`/data/system_de/0/accounts_de.db` 及 WAL/SHM（打包为 `system/accounts/`）；
+- **appops**：各包的 op 与 mode（悬浮窗、精确闹钟、用量统计等）；
+- **特殊权限**：已启用的无障碍服务、通知监听器、通知策略访问包。
+
+`/restore` 会先把目标机现有账户库改名留底（`*.pre-restore-<ts>`），再写入备份库，并合并 appops/特殊权限。响应中的 `rebootRequired: true` 表示账户库已替换，**需重启设备**让 `AccountManagerService` 重新加载。
+
+> 账户库里的 auth token 由 `TokenEncryptor` 使用设备绑定的 KeyStore 密钥加密。若该密钥没有镜像（在开启 `km_dump_keys` 之前创建），重启后 token 仍可能无法解密，只能保留账户名与密码 hash。App 自身的登录态主要依赖其私有目录数据 + Keystore 镜像。
+
+### 7.7 KeyStore 迁移覆盖与限制
+
+| 能力 | 状态 |
+|------|------|
+| `getKey` / `get` | 软件密钥（AES/HMAC/RSA/EC），无用户认证要求 |
+| 生物识别门控密钥 | 可用：软件密钥天然没有 `setUserAuthenticationRequired` 限制 |
+| `getCertificate` / `getCertificateChain` | 读取可选的 `.cert` / `.chain` 镜像文件 |
+| HMAC 算法 | 按 `meta.digest` 选 `HmacSHA1/256/512` |
+| StrongBox | **不可迁移**：密钥材料永不出安全芯片，只能靠 attestation 拦截让服务端接受新设备 |
+
+> dump 覆盖范围取决于 HAL 暴露的 `key_material`：`importKey` 的明文密钥可可靠镜像；`generateKey` 得到的是 HAL 返回的 key blob，能否还原为 PKCS#8 取决于具体 Keymaster 实现。
+
+### 7.8 其他端点示例
 
 ```bash
 # 探活（PC 端发现设备用）
@@ -528,7 +582,7 @@ curl -X POST -H "Content-Type: application/json" \
 curl http://<device-ip>:8765/download?path=/sdcard/master.spoofpkg -o master.spoofpkg
 ```
 
-### 7.6 错误响应
+### 7.9 错误响应
 
 | HTTP Code | error 字段 | 触发场景 |
 |-----------|-----------|---------|
@@ -538,7 +592,7 @@ curl http://<device-ip>:8765/download?path=/sdcard/master.spoofpkg -o master.spo
 | 415 | `unsupported_media_type` | `/restore` 收到非 JSON body（不支持 HTTP 直传文件） |
 | 500 | `internal` / `backup_failed` / `restore_failed` | 服务端异常，见 logcat `SpoofApiHandler` 标签 |
 
-### 7.7 与 ADB 命令的对应关系
+### 7.10 与 ADB 命令的对应关系
 
 | HTTP API | 等价 ADB 命令 |
 |----------|--------------|
@@ -552,7 +606,7 @@ curl http://<device-ip>:8765/download?path=/sdcard/master.spoofpkg -o master.spo
 > **何时用 HTTP API**：批量管理多台设备、PC 端集成调度脚本、设备远离 PC 仅靠 WiFi/USB tethering 时。
 > **何时用 ADB**：单台调试、首次刷机后验证、设备未接入局域网、身份槽位等高级功能（`cmd spoof save-slot` / `switch-slot`）。
 
-### 7.8 安全建议
+### 7.11 安全建议
 
 设备端 HTTP 服务不鉴权，依赖网络层隔离。生产部署建议：
 

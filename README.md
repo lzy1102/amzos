@@ -260,9 +260,9 @@ curl -X POST -H "Content-Type: application/json" \
 | GET | `/ping` | 探活 + 当前 profile 名 |
 | GET | `/info` | 设备识别（serial/model/ip/port） |
 | POST | `/create` | 新建环境（param-server JSON 原样传入） |
-| POST | `/backup` | 备份环境（身份 + App 数据 + KeyStore 密钥） |
+| POST | `/backup` | 备份环境（身份 + CE/DE/ext/obb/media 数据 + KeyStore 密钥 + 包元数据/权限 + 账户库/appops） |
 | GET | `/download` | 下载备份文件到 PC |
-| POST | `/restore` | 上传并还原（body 传 `{"path":"..."}`；文件先 `adb push`，不支持 HTTP 直传） |
+| POST | `/restore` | 上传并还原（body 传 `{"path":"..."}`；文件先 `adb push`，不支持 HTTP 直传）。还原前预检目标机 App，缺失/版本或签名不符时自动从 `/data/local/tmp/spoof_apks/` 等目录安装；替换账户库时返回 `rebootRequired: true` |
 
 **`/create` 支持的控制字段**（均为可选，只有参数必填）：
 
@@ -332,7 +332,7 @@ amzos/
 │   │   │   ├── SpoofOverride.java
 │   │   │   └── SensorFrame.java
 │   │   └── services/core/
-│   │       ├── java/com/android/server/spoof/  # 系统服务实现（13 个 Java）
+│   │       ├── java/com/android/server/spoof/  # 系统服务实现（14 个 Java）
 │   │       │   ├── SpoofManagerService.java       # 核心服务
 │   │       │   ├── SpoofApiHandler.java           # HTTP API 处理
 │   │       │   ├── SpoofHttpServer.java           # HTTP 服务器
@@ -345,6 +345,7 @@ amzos/
 │   │       │   ├── SensorSpoofer.java             # 传感器模拟
 │   │       │   ├── AccountExtractor.java          # 账号提取
 │   │       │   ├── AutoLoginHelper.java           # 自动登录
+│   │       │   ├── SystemStateHelper.java         # 账户库/appops/特殊权限迁移
 │   │       │   └── IdentitySlot.java              # 身份槽位
 │   │       └── jni/                               # JNI native 层
 │   │           ├── spoof_jni.cpp                     # 属性 hook JNI

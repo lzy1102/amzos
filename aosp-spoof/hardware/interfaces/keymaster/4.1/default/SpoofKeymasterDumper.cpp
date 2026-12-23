@@ -49,7 +49,7 @@ bool is_dump_enabled() {
 // KM_TAG_CALLER_UID: 调用方 UID（system_server 注入）
 bool extract_meta(const keymaster_key_param_t* params, size_t count,
                   std::string* alias_out, uint32_t* uid_out,
-                  std::string* algorithm_out) {
+                  std::string* algorithm_out, std::string* digest_out) {
     if (params == nullptr || count == 0) return false;
     for (size_t i = 0; i < count; i++) {
         const auto& p = params[i];
@@ -71,6 +71,16 @@ bool extract_meta(const keymaster_key_param_t* params, size_t count,
                     case KM_ALGORITHM_AES:  *algorithm_out = "AES";  break;
                     case KM_ALGORITHM_HMAC: *algorithm_out = "HMAC"; break;
                     default: *algorithm_out = "UNKNOWN";
+                }
+                break;
+            case KM_TAG_DIGEST:
+                switch (p.integer) {
+                    case KM_DIGEST_SHA1:      *digest_out = "SHA1";   break;
+                    case KM_DIGEST_SHA_2_224: *digest_out = "SHA224"; break;
+                    case KM_DIGEST_SHA_2_256: *digest_out = "SHA256"; break;
+                    case KM_DIGEST_SHA_2_384: *digest_out = "SHA384"; break;
+                    case KM_DIGEST_SHA_2_512: *digest_out = "SHA512"; break;
+                    default: break;
                 }
                 break;
             default: break;
@@ -129,7 +139,7 @@ bool ensure_dir(const std::string& path, mode_t mode) {
 // 入口：由 AndroidKeymaster::generateKey / importKey 调用
 // 在密钥进入 TEE 之前，把明文密钥与元数据写入 /persist/spoof/keystore/<uid>/<alias>.{key,meta.json}
 extern "C" void spoof_km_dump_key(
-        const keymaster_key_param_t* params, size_t /*params_count*/,
+        const keymaster_key_param_t* params, size_t params_count,
         const uint8_t* key_material, size_t key_size,
         const char* key_algorithm) {
     if (!is_dump_enabled()) return;
@@ -138,13 +148,9 @@ extern "C" void spoof_km_dump_key(
     std::string alias;
     uint32_t uid = 0;
     std::string algo_from_params;
-    if (!extract_meta(params, /*count=*/0, &alias, &uid, &algo_from_params)) {
-        // 注意：此处 extract_meta 内部按 count=0 跳过循环会返回 false
-        // 实际调用方应传真实 count；此处保留接口签名兼容
-    }
-    // 兜底：再次扫描，count 由调用方传入
-    if (alias.empty() || uid == 0) {
-        // 静默跳过系统密钥（无 alias/uid 信息）
+    std::string digest;
+    if (!extract_meta(params, params_count, &alias, &uid, &algo_from_params, &digest)) {
+        // 无 alias/uid 的系统密钥静默跳过
         return;
     }
 
@@ -174,6 +180,7 @@ extern "C" void spoof_km_dump_key(
     oss << "{\"alias\":\"" << alias << "\","
         << "\"uid\":" << uid << ","
         << "\"algorithm\":\"" << algorithm << "\","
+        << "\"digest\":\"" << digest << "\","
         << "\"size\":" << key_size << ","
         << "\"dumpedAt\":" << static_cast<long long>(time(nullptr)) << "}";
     std::string meta = oss.str();

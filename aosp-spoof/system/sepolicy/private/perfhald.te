@@ -36,8 +36,8 @@ allow perfhald system_data_file:file { getattr open read write create unlink set
 allow perfhald system_userdir_file:dir { getattr search open read write add_name remove_name create setattr };
 allow perfhald system_userdir_file:file { getattr open read write create unlink setattr };
 
-# /data/media/0/Android/data（ext 区）
-allow perfhald media_userdir_file:dir { getattr search open read };
+# /data/media/0/Android/{data,obb,media}（ext/obb/media 区）
+allow perfhald media_userdir_file:dir { getattr search open read write add_name remove_name create setattr };
 allow perfhald media_rw_data_file:dir { getattr search open read write add_name remove_name create setattr };
 allow perfhald media_rw_data_file:file { getattr open read write create unlink setattr };
 allow perfhald media_rw_data_file:lnk_file { getattr read create unlink setattr };

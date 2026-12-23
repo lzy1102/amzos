@@ -71,8 +71,8 @@ public final class KeystoreDumper {
         long dumpedAt = System.currentTimeMillis();
         try {
             for (File keyFile : keys) {
-                String base = keyFile.getName();
-                base = base.substring(0, base.length() - ".key".length());
+                String keyName = keyFile.getName();
+                final String base = keyName.substring(0, keyName.length() - ".key".length());
                 File metaFile = new File(srcDir, base + ".meta.json");
                 if (!copyFile(keyFile, new File(destDir, base + ".key"))) {
                     Log.w(TAG, "copy key failed: " + keyFile);
@@ -80,6 +80,15 @@ public final class KeystoreDumper {
                 }
                 if (metaFile.exists()) {
                     copyFile(metaFile, new File(destDir, base + ".meta.json"));
+                }
+                // 同 alias 的其它产物（.cert / .chain 等）一并打包，
+                // 供 KeystoreSpoofHook.interceptGetCertificate 使用。
+                File[] extras = srcDir.listFiles((d, n) -> n.startsWith(base + ".")
+                        && !n.equals(base + ".key") && !n.equals(base + ".meta.json"));
+                if (extras != null) {
+                    for (File extra : extras) {
+                        copyFile(extra, new File(destDir, extra.getName()));
+                    }
                 }
                 aliases.add(base);
             }
