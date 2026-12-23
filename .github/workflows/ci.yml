@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      aosp_target:
+        description: "AOSP 构建目标（在 self-hosted runner 上执行）"
+        type: choice
+        options: [emulator, oriole, raven]
+        default: emulator
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------- 小模块：标准 GitHub runner 即可 ----------------
+  param-server:
+    name: param-server (Go)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: param-server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: param-server/go.mod
+          cache-dependency-path: param-server/go.sum
+      - run: go vet ./...
+      - run: go build ./...
+      - run: go test ./...
+
+  collector-app:
+    name: collector-app (Android)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: collector-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Install SDK 34
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew
+      - run: ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: collector-app-debug
+          path: collector-app/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: ignore
+
+  scripts:
+    name: scripts syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for f in scripts/*.sh; do
+            echo "bash -n $f"
+            bash -n "$f"
+          done
+
+  # ---------------- AOSP 全量：只能跑在 self-hosted runner ----------------
+  # 需要一台已装好 runner、且 /root/aosp 源码树已准备好的编译机。
+  # 仅 workflow_dispatch 触发；不要在公开仓库上对 PR 跑自托管 runner。
+  aosp-build:
+    name: AOSP build (self-hosted)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, linux, aosp]
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: bash
+        run: |
+          set -e
+          test -d /root/aosp || { echo "::error::AOSP tree not found at /root/aosp"; exit 1; }
+          case "${{ inputs.aosp_target }}" in
+            emulator)
+              cd /root/aosp
+              export OUT_DIR=/root/out-emu
+              export ALLOW_MISSING_DEPENDENCIES=true DISABLE_DEXPREOPT_CHECK=true \
+                     WITH_DEXPREOPT=false SELINUX_IGNORE_NEVERALLOWS=true
+              source build/envsetup.sh
+              lunch sdk_phone64_x86_64-ap2a-userdebug
+              m -j8
+              ;;
+            oriole)
+              bash scripts/build_pixel.sh
+              tail -n 100 /root/bsPixel.log
+              ;;
+            raven)
+              bash scripts/build_raven.sh
+              tail -n 100 /root/bsRaven.log
+              ;;
+            *)
+              echo "::error::unknown target"; exit 1
+              ;;
+          esac
